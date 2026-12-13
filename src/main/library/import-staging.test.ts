@@ -31,6 +31,8 @@ describe('ImportStaging', () => {
         ['Tetris.gb', 'gb'],
         ['Wario Land 3.gbc', 'gbc'],
         ['Golden Sun.GBA', 'gba'],
+        ['Crash Bandicoot.chd', 'ps1'],
+        ['Final Fantasy VII.PBP', 'ps1'],
     ])('stages %s as a %s ROM', async (name, platform) => {
         const result = await staging.stage(await file(name));
 
@@ -78,7 +80,7 @@ describe('ImportStaging', () => {
         });
         expect(
             await staging.stage(
-                await file('Huge.gba', Buffer.alloc(MAX_ROM_BYTES + 1))
+                await file('Huge.gba', Buffer.alloc(MAX_ROM_BYTES.gba + 1))
             )
         ).toEqual({ ok: false, reason: 'too-large' });
         expect(
@@ -125,5 +127,78 @@ describe('ImportStaging', () => {
 
         staging.release(token, undefined);
         expect(staging.get(token, 'rom')).toBeUndefined();
+    });
+
+    describe('PlayStation', () => {
+        it('stages a cue sheet whose tracks sit next to it', async () => {
+            await file('Track 1.bin', 'data');
+            await file('Track 2.bin', 'audio');
+            const cue = await file(
+                'Vagrant Story.cue',
+                'FILE "Track 1.bin" BINARY\nFILE "Track 2.bin" BINARY\n'
+            );
+
+            expect(await staging.stage(cue)).toMatchObject({
+                ok: true,
+                file: {
+                    name: 'Vagrant Story.cue',
+                    kind: 'rom',
+                    platform: 'ps1',
+                },
+            });
+        });
+
+        it('rejects a cue sheet with missing or empty tracks', async () => {
+            await file('Track 1.bin', 'data');
+            await file('Empty.bin', '');
+            const missing = await file(
+                'Missing.cue',
+                'FILE "Track 1.bin" BINARY\nFILE "Track 2.bin" BINARY\n'
+            );
+            const empty = await file('Empty.cue', 'FILE "Empty.bin" BINARY\n');
+
+            expect(await staging.stage(missing)).toEqual({
+                ok: false,
+                reason: 'missing-tracks',
+            });
+            expect(await staging.stage(empty)).toEqual({
+                ok: false,
+                reason: 'missing-tracks',
+            });
+        });
+
+        it('rejects a cue sheet with tracks in other folders', async () => {
+            await mkdir(path.join(dir, 'disc'));
+            await file('disc/Track 1.bin', 'data');
+            const cue = await file(
+                'Game.cue',
+                'FILE "disc/Track 1.bin" BINARY\n'
+            );
+
+            expect(await staging.stage(cue)).toEqual({
+                ok: false,
+                reason: 'unsupported',
+            });
+        });
+
+        it('allows discs much larger than a cartridge', async () => {
+            const disc = await file(
+                'Big.chd',
+                Buffer.alloc(MAX_ROM_BYTES.gba + 1)
+            );
+
+            expect(await staging.stage(disc)).toMatchObject({ ok: true });
+        });
+
+        it('suggests no .sav for a disc', async () => {
+            await file('Crash Bandicoot.sav', 'save-bytes');
+
+            const result = await staging.stage(
+                await file('Crash Bandicoot.chd')
+            );
+
+            expect(result).toMatchObject({ ok: true });
+            expect(result).not.toHaveProperty('suggestedSave');
+        });
     });
 });

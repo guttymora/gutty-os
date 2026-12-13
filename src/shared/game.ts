@@ -1,5 +1,5 @@
-/** Platforms supported by mGBA */
-export const PLATFORM_IDS = ['gb', 'gbc', 'gba'] as const;
+/** Game Boy platforms run on mGBA, PlayStation on DuckStation */
+export const PLATFORM_IDS = ['gb', 'gbc', 'gba', 'ps1'] as const;
 
 export type Platform = (typeof PLATFORM_IDS)[number];
 

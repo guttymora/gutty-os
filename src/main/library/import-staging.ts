@@ -3,17 +3,40 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { Platform } from '@shared/game';
-import type { ImportFileKind, StagedFile, StageResult } from '@shared/import';
+import type {
+    ImportFileKind,
+    StagedFile,
+    StageErrorReason,
+    StageResult,
+} from '@shared/import';
 
+import { CUE_EXTENSION, readCueTracks, usesSavFiles } from './game-files';
+
+/**
+ * PlayStation discs DuckStation opens from a single file (.chd, .pbp) or
+ * from a cue sheet with its tracks next to it (.cue + .bin)
+ */
 export const ROM_EXTENSIONS: Record<string, Platform> = {
     '.gb': 'gb',
     '.gbc': 'gbc',
     '.gba': 'gba',
+    '.chd': 'ps1',
+    '.pbp': 'ps1',
+    [CUE_EXTENSION]: 'ps1',
 };
 export const SAVE_EXTENSION = '.sav';
 
-/** The largest GBA cartridge is 32 MiB */
-export const MAX_ROM_BYTES = 32 * 1024 * 1024;
+const MIB = 1024 * 1024;
+/**
+ * The largest GBA cartridge is 32 MiB. A CD holds about 700 MiB, and one
+ * .pbp can hold several discs.
+ */
+export const MAX_ROM_BYTES: Record<Platform, number> = {
+    gb: 32 * MIB,
+    gbc: 32 * MIB,
+    gba: 32 * MIB,
+    ps1: 4096 * MIB,
+};
 /** GBA saves top out at 128 KiB; leave room for extra emulator data */
 export const MAX_SAVE_BYTES = 1024 * 1024;
 
@@ -47,6 +70,29 @@ const statFile = async (filePath: string) => {
     }
 };
 
+/** Every track a cue sheet lists must sit next to it and fit on a disc */
+const checkCueTracks = async (
+    cuePath: string
+): Promise<StageErrorReason | undefined> => {
+    let tracks: string[];
+    try {
+        tracks = await readCueTracks(cuePath);
+    } catch (error) {
+        console.warn(`Unreadable cue sheet ${cuePath}:`, error);
+        return 'unsupported';
+    }
+    for (const track of tracks) {
+        const stats = await statFile(track);
+        if (!stats || stats.size === 0) {
+            return 'missing-tracks';
+        }
+        if (stats.size > MAX_ROM_BYTES.ps1) {
+            return 'too-large';
+        }
+    }
+    return undefined;
+};
+
 /**
  * Validates files the user picked or dropped and hands out opaque tokens, so
  * the renderer never sends file paths when importing.
@@ -74,13 +120,20 @@ export class ImportStaging {
         if (stats.size === 0) {
             return { ok: false, reason: 'empty' };
         }
-        const maxBytes = type.kind === 'rom' ? MAX_ROM_BYTES : MAX_SAVE_BYTES;
+        const maxBytes =
+            type.kind === 'rom' ? MAX_ROM_BYTES[type.platform] : MAX_SAVE_BYTES;
         if (stats.size > maxBytes) {
             return { ok: false, reason: 'too-large' };
         }
+        if (path.extname(filePath).toLowerCase() === CUE_EXTENSION) {
+            const problem = await checkCueTracks(filePath);
+            if (problem) {
+                return { ok: false, reason: problem };
+            }
+        }
 
         const file = this.add({ path: filePath, ...type });
-        if (type.kind !== 'rom') {
+        if (type.kind !== 'rom' || !usesSavFiles(type.platform)) {
             return { ok: true, file };
         }
 

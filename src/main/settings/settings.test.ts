@@ -89,10 +89,38 @@ describe('loadSettings', () => {
         const settings = await loadSettings(userDataDir, HOME);
 
         expect(settings.mgba).toEqual(getDefaultSettings(HOME).mgba);
+        expect(settings.duckstation).toEqual(
+            getDefaultSettings(HOME).duckstation
+        );
         expect(JSON.parse(await readFile(settingsPath, 'utf8'))).toEqual({
             version: 1,
             libraryPath: '/Users/player/Games',
             mgba: getDefaultSettings(HOME).mgba,
+            duckstation: getDefaultSettings(HOME).duckstation,
+        });
+    });
+
+    it('adds DuckStation to settings that only have mGBA', async () => {
+        const mgba = { appPath: '/Games/mGBA.app', env: {} };
+        await writeFile(
+            settingsPath,
+            JSON.stringify({
+                version: 1,
+                libraryPath: '/Users/player/Games',
+                mgba,
+            })
+        );
+
+        await loadSettings(userDataDir, HOME);
+
+        expect(JSON.parse(await readFile(settingsPath, 'utf8'))).toEqual({
+            version: 1,
+            libraryPath: '/Users/player/Games',
+            mgba,
+            duckstation: {
+                appPath: '/Applications/DuckStation.app',
+                env: {},
+            },
         });
     });
 
@@ -101,6 +129,10 @@ describe('loadSettings', () => {
             version: 1,
             libraryPath: '/Users/player/Games',
             mgba: { appPath: 'mGBA.app', env: {} },
+            duckstation: {
+                appPath: '/Volumes/SSD/DuckStation.app',
+                env: { A: 'b' },
+            },
         };
         await writeFile(settingsPath, JSON.stringify(saved));
 
@@ -110,6 +142,7 @@ describe('loadSettings', () => {
             appPath: '/Applications/mGBA.app',
             env: {},
         });
+        expect(settings.duckstation).toEqual(saved.duckstation);
         // Hand-edited values are left as they were
         expect(JSON.parse(await readFile(settingsPath, 'utf8'))).toEqual(saved);
     });

@@ -271,4 +271,80 @@ describe('rescanLibrary', () => {
 
         await expect(rescan()).rejects.toThrow();
     });
+
+    describe('PlayStation', () => {
+        const putDisc = async (name: string) => {
+            await put('roms/ps1/Disc (Track 1).bin', 'data');
+            await put('roms/ps1/Disc (Track 2).bin', 'audio');
+            await put(
+                `roms/ps1/${name}`,
+                'FILE "Disc (Track 1).bin" BINARY\nFILE "Disc (Track 2).bin" BINARY\n'
+            );
+        };
+
+        it('registers a cue sheet by its data track, not its tracks', async () => {
+            await putDisc('Vagrant Story.cue');
+
+            const { library, report } = await rescan();
+
+            expect(report.added).toEqual(['roms/ps1/Vagrant Story.cue']);
+            expect(Object.keys(library.games)).toEqual([sha1('data')]);
+        });
+
+        it('follows a renamed cue sheet with its memory card', async () => {
+            await putDisc('Vagrant Story.cue');
+            const { library } = await rescan();
+            await put('saves/ps1/Vagrant Story_1.mcd', 'card');
+            // DuckStation names states by serial: they stay where they are
+            await put('states/ps1/SLUS-01040_1.sav', 'state');
+            await rename(
+                at('roms/ps1/Vagrant Story.cue'),
+                at('roms/ps1/Vagrant Story (USA).cue')
+            );
+
+            const result = await rescan(library);
+
+            expect(result.report.renamed).toEqual([
+                'roms/ps1/Vagrant Story (USA).cue',
+            ]);
+            expect(
+                await readFile(
+                    at('saves/ps1/Vagrant Story (USA)_1.mcd'),
+                    'utf8'
+                )
+            ).toBe('card');
+            expect(await exists(at('saves/ps1/Vagrant Story_1.mcd'))).toBe(
+                false
+            );
+            expect(await exists(at('states/ps1/SLUS-01040_1.sav'))).toBe(true);
+        });
+
+        it('skips a cue sheet whose tracks are gone', async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            await putDisc('Vagrant Story.cue');
+            const { library } = await rescan();
+            await rm(at('roms/ps1/Disc (Track 1).bin'));
+            // The cue changed too, so it can't be trusted without hashing
+            await put(
+                'roms/ps1/Vagrant Story.cue',
+                'FILE "Disc (Track 1).bin" BINARY\n'
+            );
+
+            const result = await rescan(library);
+
+            expect(result.report.missing).toEqual([
+                'roms/ps1/Vagrant Story.cue',
+            ]);
+        });
+
+        it('leaves .sav files next to a disc alone', async () => {
+            await put('roms/ps1/Crash.chd', 'crash');
+            await put('roms/ps1/Crash.sav', 'not a memory card');
+
+            const { report } = await rescan();
+
+            expect(report.savesMoved).toEqual([]);
+            expect(await exists(at('roms/ps1/Crash.sav'))).toBe(true);
+        });
+    });
 });

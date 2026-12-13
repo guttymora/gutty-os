@@ -15,6 +15,7 @@ import {
 } from 'vitest';
 
 import type { LaunchCommand } from './emulators';
+import { EmulatorSetupNeededError } from './errors';
 import { GameSession } from './game-session';
 
 const STARTED = new Date('2026-11-08T20:00:00.000Z');
@@ -107,6 +108,46 @@ describe('GameSession', () => {
             ok: false,
             reason: 'failed',
         });
+        expect(session.isRunning).toBe(false);
+    });
+
+    it('prepares the emulator before starting it', async () => {
+        const order: string[] = [];
+        const prepare = vi.fn(async () => {
+            order.push('prepare');
+        });
+        spawn.mockImplementationOnce(() => {
+            order.push('spawn');
+            setImmediate(() => child.emit('spawn'));
+            return child as ChildProcess;
+        });
+
+        expect(
+            await session.start('id', { ...command, prepare }, vi.fn())
+        ).toEqual({ ok: true });
+        expect(order).toEqual(['prepare', 'spawn']);
+    });
+
+    it('asks for the emulator setup when it was never opened', async () => {
+        const prepare = vi.fn(() =>
+            Promise.reject(new EmulatorSetupNeededError('no settings'))
+        );
+
+        expect(
+            await session.start('id', { ...command, prepare }, vi.fn())
+        ).toEqual({ ok: false, reason: 'emulator-setup-needed' });
+        expect(spawn).not.toHaveBeenCalled();
+        expect(session.isRunning).toBe(false);
+    });
+
+    it('fails without starting when preparing fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const prepare = vi.fn(() => Promise.reject(new Error('EACCES')));
+
+        expect(
+            await session.start('id', { ...command, prepare }, vi.fn())
+        ).toEqual({ ok: false, reason: 'failed' });
+        expect(spawn).not.toHaveBeenCalled();
         expect(session.isRunning).toBe(false);
     });
 });

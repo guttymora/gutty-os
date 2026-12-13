@@ -90,6 +90,14 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
     // Registered while the dialog is open, removed when it closes
     useKeyPress(CLOSE_KEYS, closeAddGame);
 
+    // PlayStation games keep their saves on memory cards, not .sav files
+    const takesSaveFile = rom?.platform
+        ? PLATFORMS[rom.platform].takesSaveFile
+        : true;
+    const romExtensions = (
+        platform ? [platform] : (Object.keys(PLATFORMS) as Platform[])
+    ).flatMap((id) => PLATFORMS[id].extensions);
+
     const showStageError = (result: StageResult) => {
         if (!result.ok && result.reason !== 'cancelled') {
             setMessage({
@@ -174,7 +182,7 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
         setMessage(undefined);
         const result = await window.bridgeAPI.importGame(
             rom.token,
-            save?.token
+            takesSaveFile ? save?.token : undefined
         );
         setIsImporting(false);
 
@@ -245,18 +253,20 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
 
                 <FileSlot
                     label="ROM"
-                    placeholder=".gb · .gbc · .gba"
+                    placeholder={romExtensions.join(' · ')}
                     file={rom}
                     onChoose={() => choose('rom')}
                     onClear={() => setRom(undefined)}
                 />
-                <FileSlot
-                    label="Save (optional)"
-                    placeholder=".sav"
-                    file={save}
-                    onChoose={() => choose('save')}
-                    onClear={() => setSave(undefined)}
-                />
+                {takesSaveFile && (
+                    <FileSlot
+                        label="Save (optional)"
+                        placeholder=".sav"
+                        file={save}
+                        onChoose={() => choose('save')}
+                        onClear={() => setSave(undefined)}
+                    />
+                )}
 
                 <button
                     type="button"

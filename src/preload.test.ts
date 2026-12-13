@@ -300,7 +300,7 @@ describe('preload bridge <-> main process', () => {
 
         expect(ipc.showOpenDialog).toHaveBeenCalledWith(ipc.window, {
             properties: ['openFile'],
-            filters: [{ name: 'Game Boy ROMs', extensions: ['gb'] }],
+            filters: [{ name: 'Games', extensions: ['gb'] }],
         });
         expect(result).toMatchObject({ ok: true, file: { name: 'Tetris.gb' } });
     });

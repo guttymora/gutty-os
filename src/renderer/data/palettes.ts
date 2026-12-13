@@ -24,6 +24,7 @@ export type PaletteColors = {
     platformGb: string;
     platformGbc: string;
     platformGba: string;
+    platformPs1: string;
     /** Handheld icons */
     deviceBezel: string;
     deviceGbBody: string;
@@ -35,6 +36,12 @@ export type PaletteColors = {
     deviceGbaBody: string;
     deviceGbaScreen: string;
     deviceGbaButtons: string;
+    /** Console icon greys, lightest to darkest */
+    devicePs1Highlight: string;
+    devicePs1Body: string;
+    devicePs1Mid: string;
+    devicePs1Shade: string;
+    devicePs1Deep: string;
 };
 
 export type Palette = {
@@ -70,6 +77,7 @@ export const PALETTES: Palette[] = [
             platformGb: '#c3d49b',
             platformGbc: '#cdb8f0',
             platformGba: '#aebaf0',
+            platformPs1: '#c9ccd6',
             deviceBezel: '#3a3d48',
             deviceGbBody: '#dcdcd6',
             deviceGbScreen: '#b4cf6a',
@@ -80,6 +88,11 @@ export const PALETTES: Palette[] = [
             deviceGbaBody: '#9ea8ea',
             deviceGbaScreen: '#dce7ff',
             deviceGbaButtons: '#ecebe6',
+            devicePs1Highlight: '#eceef2',
+            devicePs1Body: '#c3c6cd',
+            devicePs1Mid: '#a3a7b0',
+            devicePs1Shade: '#7d828e',
+            devicePs1Deep: '#565b67',
         },
     },
     {
@@ -106,6 +119,7 @@ export const PALETTES: Palette[] = [
             platformGb: '#d6dca0',
             platformGbc: '#dcbde9',
             platformGba: '#bcc3ee',
+            platformPs1: '#d8d0d2',
             deviceBezel: '#3a3d48',
             deviceGbBody: '#e9e2dc',
             deviceGbScreen: '#c3d683',
@@ -116,6 +130,11 @@ export const PALETTES: Palette[] = [
             deviceGbaBody: '#aab2ea',
             deviceGbaScreen: '#e2e9fb',
             deviceGbaButtons: '#f4ece6',
+            devicePs1Highlight: '#eceef2',
+            devicePs1Body: '#c3c6cd',
+            devicePs1Mid: '#a3a7b0',
+            devicePs1Shade: '#7d828e',
+            devicePs1Deep: '#565b67',
         },
     },
     {
@@ -142,6 +161,7 @@ export const PALETTES: Palette[] = [
             platformGb: '#bccb85',
             platformGbc: '#c7b2e2',
             platformGba: '#a9b1e0',
+            platformPs1: '#c6cbbd',
             deviceBezel: '#3a3d48',
             deviceGbBody: '#d8d8cc',
             deviceGbScreen: '#a9c45c',
@@ -152,6 +172,11 @@ export const PALETTES: Palette[] = [
             deviceGbaBody: '#9aa3dc',
             deviceGbaScreen: '#dde5f6',
             deviceGbaButtons: '#e9eadf',
+            devicePs1Highlight: '#eceef2',
+            devicePs1Body: '#c3c6cd',
+            devicePs1Mid: '#a3a7b0',
+            devicePs1Shade: '#7d828e',
+            devicePs1Deep: '#565b67',
         },
     },
     {
@@ -178,6 +203,7 @@ export const PALETTES: Palette[] = [
             platformGb: '#d3e3a6',
             platformGbc: '#e2c2f7',
             platformGba: '#c3c6fb',
+            platformPs1: '#d6cfdb',
             deviceBezel: '#3a3d48',
             deviceGbBody: '#e6e1df',
             deviceGbScreen: '#bfdc86',
@@ -188,6 +214,11 @@ export const PALETTES: Palette[] = [
             deviceGbaBody: '#b5b2f5',
             deviceGbaScreen: '#e3e9ff',
             deviceGbaButtons: '#f3eef0',
+            devicePs1Highlight: '#eceef2',
+            devicePs1Body: '#c3c6cd',
+            devicePs1Mid: '#a3a7b0',
+            devicePs1Shade: '#7d828e',
+            devicePs1Deep: '#565b67',
         },
     },
 ];

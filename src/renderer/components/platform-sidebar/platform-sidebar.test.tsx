@@ -11,7 +11,13 @@ describe('PlatformSidebar', () => {
 
         expect(
             screen.getAllByRole('button').map((button) => button.textContent)
-        ).toEqual(['All Games', 'Game Boy', 'GB Color', 'GB Advance']);
+        ).toEqual([
+            'All Games',
+            'Game Boy',
+            'GB Color',
+            'GB Advance',
+            'PlayStation',
+        ]);
     });
 
     it('marks the selected platform as current', () => {

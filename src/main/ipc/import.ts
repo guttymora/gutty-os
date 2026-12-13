@@ -9,7 +9,7 @@ import { type Platform, PLATFORM_IDS } from '@shared/game';
 import type { ImportFileKind, ImportResult, StageResult } from '@shared/import';
 import { IpcChannels } from '@shared/ipc-channels';
 
-import type { ImportStaging } from '../library/import-staging';
+import { type ImportStaging, ROM_EXTENSIONS } from '../library/import-staging';
 import type { LibraryManager } from '../library/library-manager';
 
 type ImportIpcDependencies = {
@@ -28,11 +28,14 @@ const dialogFilters = (
     if (kind === 'save') {
         return [{ name: 'Save files', extensions: ['sav'] }];
     }
-    const extensions = PLATFORM_IDS.includes(platform as Platform)
-        ? [platform as Platform]
-        : [...PLATFORM_IDS];
+    const only = PLATFORM_IDS.includes(platform as Platform)
+        ? (platform as Platform)
+        : undefined;
+    const extensions = Object.entries(ROM_EXTENSIONS)
+        .filter(([, romPlatform]) => !only || romPlatform === only)
+        .map(([extension]) => extension.slice(1));
 
-    return [{ name: 'Game Boy ROMs', extensions }];
+    return [{ name: 'Games', extensions }];
 };
 
 export const registerImportIpc = ({

@@ -17,6 +17,7 @@ describe('getLibraryFolders', () => {
             gb: '/lib/roms/gb',
             gbc: '/lib/roms/gbc',
             gba: '/lib/roms/gba',
+            ps1: '/lib/roms/ps1',
         });
         expect(folders.saves.gba).toBe('/lib/saves/gba');
         expect(folders.states.gbc).toBe('/lib/states/gbc');
@@ -43,7 +44,7 @@ describe('ensureLibraryFolders', () => {
         const all = [folders.roms, folders.saves, folders.states].flatMap(
             (group) => Object.values(group)
         );
-        expect(all).toHaveLength(9);
+        expect(all).toHaveLength(12);
         for (const dir of all) {
             expect(await isDirectory(dir)).toBe(true);
         }

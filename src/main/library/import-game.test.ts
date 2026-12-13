@@ -334,4 +334,135 @@ describe('importGame', () => {
             await chmod(saveFolder, 0o755);
         }
     });
+
+    describe('PlayStation', () => {
+        const CUE = [
+            'FILE "Vagrant Story (Track 01).bin" BINARY',
+            '  TRACK 01 MODE2/2352',
+            'FILE "Vagrant Story (Track 02).bin" BINARY',
+            '  TRACK 02 AUDIO',
+            '',
+        ].join('\n');
+
+        const sourceDisc = async () => {
+            await sourceFile('Vagrant Story (Track 01).bin', 'data');
+            await sourceFile('Vagrant Story (Track 02).bin', 'audio');
+            return sourceFile('Vagrant Story.cue', CUE);
+        };
+
+        it('moves a single-file disc like a ROM', async () => {
+            const romPath = await sourceFile('Crash Bandicoot.chd', 'crash');
+
+            const { library } = await importGame({
+                folders,
+                library: createEmptyLibrary(),
+                rom: { path: romPath, platform: 'ps1' },
+            });
+
+            expect(library.games[sha1('crash')]).toMatchObject({
+                platform: 'ps1',
+                file: 'roms/ps1/Crash Bandicoot.chd',
+            });
+            expect(await exists(romPath)).toBe(false);
+        });
+
+        it('moves a cue sheet with its tracks renamed after the game', async () => {
+            const cuePath = await sourceDisc();
+
+            const { library, result } = await importGame({
+                folders,
+                library: createEmptyLibrary(),
+                rom: { path: cuePath, platform: 'ps1' },
+            });
+
+            // The id is the hash of the data track
+            expect(library.games[sha1('data')]).toMatchObject({
+                platform: 'ps1',
+                file: 'roms/ps1/Vagrant Story.cue',
+                title: 'Vagrant Story',
+            });
+            expect(result).toMatchObject({ status: 'added', warnings: [] });
+            expect((await readdir(folders.roms.ps1)).sort()).toEqual([
+                'Vagrant Story (Track 1).bin',
+                'Vagrant Story (Track 2).bin',
+                'Vagrant Story.cue',
+            ]);
+            expect(
+                await readFile(
+                    path.join(folders.roms.ps1, 'Vagrant Story.cue'),
+                    'utf8'
+                )
+            ).toBe(
+                CUE.replace('(Track 01)', '(Track 1)').replace(
+                    '(Track 02)',
+                    '(Track 2)'
+                )
+            );
+            expect(await readdir(source)).toEqual([]);
+        });
+
+        it('picks a new name when the memory card name is taken', async () => {
+            await writeFile(
+                path.join(folders.saves.ps1, 'Vagrant Story_1.mcd'),
+                'card'
+            );
+            const cuePath = await sourceDisc();
+
+            const { library } = await importGame({
+                folders,
+                library: createEmptyLibrary(),
+                rom: { path: cuePath, platform: 'ps1' },
+            });
+
+            expect(library.games[sha1('data')].file).toBe(
+                'roms/ps1/Vagrant Story (2).cue'
+            );
+            expect(await readdir(folders.roms.ps1)).toContain(
+                'Vagrant Story (2) (Track 1).bin'
+            );
+        });
+
+        it('leaves every original in place when a track copy fails', async () => {
+            const cuePath = await sourceDisc();
+            // Track 1 is the id, then its copy; track 2's copy "differs"
+            vi.spyOn(hashing, 'hashFile')
+                .mockResolvedValueOnce(sha1('data'))
+                .mockResolvedValueOnce(sha1('data'))
+                .mockResolvedValueOnce(sha1('audio'))
+                .mockResolvedValueOnce('corrupted-copy');
+
+            await expect(
+                importGame({
+                    folders,
+                    library: createEmptyLibrary(),
+                    rom: { path: cuePath, platform: 'ps1' },
+                })
+            ).rejects.toThrow('does not match');
+            expect((await readdir(source)).sort()).toEqual([
+                'Vagrant Story (Track 01).bin',
+                'Vagrant Story (Track 02).bin',
+                'Vagrant Story.cue',
+            ]);
+            expect(await readdir(folders.roms.ps1)).toEqual([]);
+        });
+
+        it('does not take a .sav for a disc', async () => {
+            const romPath = await sourceFile('Crash Bandicoot.chd', 'crash');
+            const savePath = await sourceFile('Crash Bandicoot.sav', 'save');
+
+            const { result } = await importGame({
+                folders,
+                library: createEmptyLibrary(),
+                rom: { path: romPath, platform: 'ps1' },
+                save: { path: savePath },
+            });
+
+            expect(result).toMatchObject({
+                status: 'added',
+                warnings: ['save-not-imported'],
+            });
+            expect(await exists(savePath)).toBe(true);
+            expect(await readdir(folders.saves.ps1)).toEqual([]);
+        });
+    });
 });

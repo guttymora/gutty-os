@@ -6,10 +6,12 @@ import type {
 
 export const STAGE_ERROR_MESSAGES: Record<StageErrorReason, string> = {
     cancelled: '',
-    unsupported: 'Use a .gb, .gbc or .gba ROM, or a .sav save file',
-    'too-large': 'That file is too big for a Game Boy game',
+    unsupported:
+        'Use a .gb, .gbc, .gba, .chd, .pbp or .cue game, or a .sav save file',
+    'too-large': 'That file is too big for a game',
     empty: 'That file is empty',
     'not-a-file': "That file can't be read",
+    'missing-tracks': "The .cue lists track files that aren't next to it",
 };
 
 export const IMPORT_ERROR_MESSAGES: Record<ImportErrorReason, string> = {

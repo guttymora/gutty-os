@@ -5,6 +5,7 @@ import { access } from 'node:fs/promises';
 import type { LaunchResult } from '@shared/launch';
 
 import type { LaunchCommand } from './emulators';
+import { EmulatorSetupNeededError } from './errors';
 
 export type SessionEnd = {
     gameId: string;
@@ -57,7 +58,7 @@ export class GameSession {
 
     async start(
         gameId: string,
-        { command, args, env }: LaunchCommand,
+        { command, args, env, prepare }: LaunchCommand,
         onEnd: (end: SessionEnd) => void
     ): Promise<LaunchResult> {
         if (this.running) {
@@ -72,6 +73,17 @@ export class GameSession {
         } catch {
             this.running = false;
             return { ok: false, reason: 'emulator-not-found' };
+        }
+
+        try {
+            await prepare?.();
+        } catch (error) {
+            this.running = false;
+            if (error instanceof EmulatorSetupNeededError) {
+                return { ok: false, reason: 'emulator-setup-needed' };
+            }
+            console.error('Could not prepare the emulator:', error);
+            return { ok: false, reason: 'failed' };
         }
 
         const startedAt = this.now();
