@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { writeTextAtomic } from '../utils/write-json-atomic';
@@ -138,6 +138,8 @@ export const writeDuckStationSettings = async (
     }
     const updated = updateIni(text, values);
     if (updated !== text) {
-        await writeTextAtomic(settingsPath, updated);
+        // DuckStation keeps it private: it can hold a RetroAchievements token
+        const { mode } = await stat(settingsPath);
+        await writeTextAtomic(settingsPath, updated, mode & 0o7777);
     }
 };

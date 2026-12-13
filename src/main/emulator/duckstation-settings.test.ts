@@ -1,4 +1,11 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import {
+    chmod,
+    mkdtemp,
+    readFile,
+    rm,
+    stat,
+    writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -140,6 +147,15 @@ describe('writeDuckStationSettings', () => {
         expect(await readFile(settingsPath, 'utf8')).toBe(
             updateIni('[Main]\nSettingsVersion = 3\n', VALUES)
         );
+    });
+
+    it('keeps the settings file private', async () => {
+        await writeFile(settingsPath, '[Main]\n');
+        await chmod(settingsPath, 0o600);
+
+        await writeDuckStationSettings(settingsPath, VALUES);
+
+        expect((await stat(settingsPath)).mode & 0o777).toBe(0o600);
     });
 
     it('leaves the file alone when it already points at the library', async () => {
