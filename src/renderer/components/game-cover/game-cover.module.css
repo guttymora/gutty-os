@@ -27,6 +27,10 @@
     --platform-color: var(--color-platform-gba);
 }
 
+.cover[data-platform='ps1'] {
+    --platform-color: var(--color-platform-ps1);
+}
+
 .strip {
     flex-shrink: 0;
     background: var(--platform-color);

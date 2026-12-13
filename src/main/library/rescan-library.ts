@@ -3,7 +3,13 @@ import path from 'node:path';
 
 import { type Platform, PLATFORM_IDS } from '@shared/game';
 
-import { hashFile } from './hash-file';
+import {
+    CUE_EXTENSION,
+    hashGame,
+    saveFileName,
+    STATE_SUFFIXES,
+    usesSavFiles,
+} from './game-files';
 import { ROM_EXTENSIONS, SAVE_EXTENSION } from './import-staging';
 import type { LibraryData, LibraryRecord } from './library-file';
 import type { LibraryFolders } from './library-folders';
@@ -33,9 +39,6 @@ type RescanInput = {
     library: LibraryData;
     now?: Date;
 };
-
-/** mGBA save states sit next to the save, named <rom>.ss0 to <rom>.ss9 */
-const STATE_EXTENSIONS = Array.from({ length: 10 }, (_, slot) => `.ss${slot}`);
 
 const createReport = (): RescanReport => ({
     added: [],
@@ -96,23 +99,32 @@ const moveGameData = async (
     from: { platform: Platform; name: string },
     to: { platform: Platform; name: string }
 ) => {
+    const moves = [
+        {
+            source: path.join(
+                folders.saves[from.platform],
+                saveFileName(from.platform, from.name)
+            ),
+            destination: path.join(
+                folders.saves[to.platform],
+                saveFileName(to.platform, to.name)
+            ),
+        },
+        ...STATE_SUFFIXES[from.platform].map((suffix) => ({
+            source: path.join(
+                folders.states[from.platform],
+                `${from.name}${suffix}`
+            ),
+            destination: path.join(
+                folders.states[to.platform],
+                `${to.name}${suffix}`
+            ),
+        })),
+    ];
     const leftBehind: string[] = [];
-    for (const [group, extensions] of [
-        [folders.saves, [SAVE_EXTENSION]],
-        [folders.states, STATE_EXTENSIONS],
-    ] as const) {
-        for (const extension of extensions) {
-            const source = path.join(
-                group[from.platform],
-                `${from.name}${extension}`
-            );
-            const result = await moveIfFree(
-                source,
-                path.join(group[to.platform], `${to.name}${extension}`)
-            );
-            if (result === 'taken') {
-                leftBehind.push(path.relative(folders.root, source));
-            }
+    for (const { source, destination } of moves) {
+        if ((await moveIfFree(source, destination)) === 'taken') {
+            leftBehind.push(path.relative(folders.root, source));
         }
     }
     return leftBehind;
@@ -125,6 +137,7 @@ const moveGameData = async (
  *   copied in by hand.
  * - Entries whose file is gone are marked missing, never deleted.
  * - Saves mGBA wrote next to a ROM are moved into saves/.
+ * - A cue sheet is the game; its tracks are skipped like any other file.
  */
 export const rescanLibrary = async ({
     folders,
@@ -186,7 +199,18 @@ export const rescanLibrary = async ({
                 continue;
             }
 
-            const id = await hashFile(romPath);
+            let id: string;
+            try {
+                id = await hashGame(romPath);
+            } catch (error) {
+                if (extension !== CUE_EXTENSION) {
+                    throw error;
+                }
+                // A cue sheet whose tracks are gone or unreadable: its game
+                // stays missing until they are back
+                console.warn(`Skipping ${file}:`, error);
+                continue;
+            }
             if (found.has(id)) {
                 report.duplicates.push(file);
                 continue;
@@ -235,7 +259,7 @@ export const rescanLibrary = async ({
         }
 
         // Saves mGBA wrote next to a ROM (e.g. when opened outside GuttyOS)
-        for (const name of files) {
+        for (const name of usesSavFiles(platform) ? files : []) {
             if (
                 path.extname(name).toLowerCase() !== SAVE_EXTENSION ||
                 !romNames.has(baseName(name))
@@ -246,7 +270,7 @@ export const rescanLibrary = async ({
                 path.join(romsDir, name),
                 path.join(
                     folders.saves[platform],
-                    `${baseName(name)}${SAVE_EXTENSION}`
+                    saveFileName(platform, baseName(name))
                 )
             );
             report[moved === 'moved' ? 'savesMoved' : 'saveConflicts'].push(

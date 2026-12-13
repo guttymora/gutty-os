@@ -98,6 +98,7 @@ export class LibraryManager {
             savesDir: files.savesDir,
             statesDir: files.statesDir,
             baseEnv: process.env,
+            homeDir: this.homeDir,
         });
         // The library can't move while playing, so this is still the same one
         const library = this.library;

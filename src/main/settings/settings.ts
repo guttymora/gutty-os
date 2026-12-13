@@ -18,6 +18,7 @@ export type Settings = {
     /** Absolute path of the game library folder */
     libraryPath: string;
     mgba: EmulatorSettings;
+    duckstation: EmulatorSettings;
 };
 
 export const getDefaultSettings = (homeDir: string): Settings => ({
@@ -30,7 +31,13 @@ export const getDefaultSettings = (homeDir: string): Settings => ({
         // framework; SDL falls back to IOKit with this off
         env: { SDL_JOYSTICK_MFI: '0' },
     },
+    duckstation: {
+        appPath: '/Applications/DuckStation.app',
+        env: {},
+    },
 });
+
+const EMULATOR_KEYS = ['mgba', 'duckstation'] as const;
 
 const isAbsolutePath = (value: unknown): value is string =>
     typeof value === 'string' && path.isAbsolute(value);
@@ -89,10 +96,16 @@ export const loadSettings = async (
         return defaults;
     }
 
-    // Settings from before emulators were configurable: add the defaults so
-    // they can be edited by hand, keeping everything else as it was
-    if (typeof saved === 'object' && saved !== null && !('mgba' in saved)) {
-        await writeJsonAtomic(filePath, { ...saved, mgba: defaults.mgba });
+    // Settings from before an emulator was configurable: add its defaults
+    // so they can be edited by hand, keeping everything else as it was
+    if (typeof saved === 'object' && saved !== null) {
+        const added = EMULATOR_KEYS.filter((key) => !(key in saved));
+        if (added.length > 0) {
+            await writeJsonAtomic(filePath, {
+                ...saved,
+                ...Object.fromEntries(added.map((key) => [key, defaults[key]])),
+            });
+        }
     }
 
     return {
@@ -101,6 +114,10 @@ export const loadSettings = async (
             ? saved.libraryPath
             : defaults.libraryPath,
         mgba: toEmulatorSettings(saved?.mgba, defaults.mgba),
+        duckstation: toEmulatorSettings(
+            saved?.duckstation,
+            defaults.duckstation
+        ),
     };
 };
 

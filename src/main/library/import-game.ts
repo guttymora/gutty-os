@@ -1,12 +1,28 @@
 import { constants } from 'node:fs';
-import { copyFile, rename, rm, stat, unlink } from 'node:fs/promises';
+import {
+    copyFile,
+    readFile,
+    rename,
+    rm,
+    stat,
+    unlink,
+    writeFile,
+} from 'node:fs/promises';
 import path from 'node:path';
 
 import type { Platform } from '@shared/game';
 import type { ImportResult, ImportWarning } from '@shared/import';
 
+import {
+    CUE_EXTENSION,
+    hashGame,
+    libraryTrackNames,
+    parseCueFiles,
+    renameCueFiles,
+    saveFileName,
+    usesSavFiles,
+} from './game-files';
 import { hashFile } from './hash-file';
-import { SAVE_EXTENSION } from './import-staging';
 import { type LibraryData, type LibraryRecord, toGame } from './library-file';
 import type { LibraryFolders } from './library-folders';
 
@@ -34,64 +50,129 @@ const exists = async (filePath: string) =>
 const toLibraryPath = (root: string, filePath: string) =>
     path.relative(root, filePath).split(path.sep).join('/');
 
+/** The files a game is made of, and where each goes in the library */
+type GameFile = {
+    source: string;
+    destination: string;
+    /** SHA-1 of the source, when already known */
+    hash?: string;
+    /** New contents to write instead of copying (a cue sheet with new names) */
+    contents?: string;
+};
+
 /**
- * Picks a name not used by a ROM or a save of that platform:
+ * The ROM, or a cue sheet and its tracks. A cue's tracks are renamed after
+ * the game so tracks of different games never clash, and the cue is
+ * rewritten to point at them.
+ */
+const planGameFiles = async (
+    romPath: string,
+    romsDir: string,
+    name: string
+): Promise<GameFile[]> => {
+    const extension = path.extname(romPath).toLowerCase();
+    const romDestination = path.join(romsDir, `${name}${extension}`);
+    if (extension !== CUE_EXTENSION) {
+        return [{ source: romPath, destination: romDestination }];
+    }
+
+    const cue = await readFile(romPath, 'utf8');
+    const tracks = parseCueFiles(cue);
+    const newNames = libraryTrackNames(name, tracks);
+
+    return [
+        ...tracks.map((track, index) => ({
+            source: path.join(path.dirname(romPath), track),
+            destination: path.join(romsDir, newNames[index]),
+        })),
+        {
+            source: romPath,
+            destination: romDestination,
+            contents: renameCueFiles(cue, newNames),
+        },
+    ];
+};
+
+/**
+ * Picks a name not used by the game's files or save on that platform:
  * "Tetris", then "Tetris (2)", "Tetris (3)"...
  */
 const findFreeName = async (
     folders: LibraryFolders,
     platform: Platform,
-    baseName: string,
-    romExtension: string
+    romPath: string
 ) => {
+    const baseName = path.basename(romPath, path.extname(romPath));
     for (let copy = 1; ; copy++) {
         const name = copy === 1 ? baseName : `${baseName} (${copy})`;
-        const taken =
-            (await exists(
-                path.join(folders.roms[platform], `${name}${romExtension}`)
-            )) ||
-            (await exists(
-                path.join(folders.saves[platform], `${name}${SAVE_EXTENSION}`)
-            ));
-        if (!taken) {
+        const files = await planGameFiles(
+            romPath,
+            folders.roms[platform],
+            name
+        );
+        const paths = [
+            ...files.map((file) => file.destination),
+            path.join(folders.saves[platform], saveFileName(platform, name)),
+        ];
+        const taken = await Promise.all(paths.map(exists));
+        if (!taken.includes(true)) {
             return name;
         }
     }
 };
 
 /**
- * Moves a file safely, even across drives: copy next to the destination,
- * check the copy's hash, rename it into place, then delete the original.
- * Returns whether the original could be deleted.
+ * Moves files safely, even across drives: copy each next to its
+ * destination and check the copy's hash, then rename them all into place
+ * and delete the originals. If any copy fails, the originals stay as they
+ * were. Returns whether every original could be deleted.
  */
-const moveVerified = async (
-    source: string,
-    destination: string,
-    expectedHash: string
-) => {
-    const tempPath = `${destination}.importing`;
-    await copyFile(source, tempPath, constants.COPYFILE_EXCL);
+const moveVerified = async (files: GameFile[]) => {
+    const copied: { tempPath: string; destination: string }[] = [];
     try {
-        if ((await hashFile(tempPath)) !== expectedHash) {
-            throw new Error(`Copy of ${source} does not match the original`);
+        for (const { source, destination, hash, contents } of files) {
+            const tempPath = `${destination}.importing`;
+            if (contents === undefined) {
+                await copyFile(source, tempPath, constants.COPYFILE_EXCL);
+                copied.push({ tempPath, destination });
+                const expected = hash ?? (await hashFile(source));
+                if ((await hashFile(tempPath)) !== expected) {
+                    throw new Error(
+                        `Copy of ${source} does not match the original`
+                    );
+                }
+            } else {
+                await writeFile(tempPath, contents, { flag: 'wx' });
+                copied.push({ tempPath, destination });
+            }
         }
-        await rename(tempPath, destination);
+        for (const { tempPath, destination } of copied) {
+            await rename(tempPath, destination);
+        }
     } catch (error) {
-        await rm(tempPath, { force: true });
+        await Promise.all(
+            copied.map(({ tempPath }) => rm(tempPath, { force: true }))
+        );
         throw error;
     }
 
-    return unlink(source).then(
-        () => true,
-        () => false
+    const removed = await Promise.all(
+        files.map(({ source }) =>
+            unlink(source).then(
+                () => true,
+                () => false
+            )
+        )
     );
+    return !removed.includes(false);
 };
 
 /**
  * Adds one game (and optionally its save) to the library:
  * 1. Hash the ROM; if it's already in the library, stop (nothing is moved).
- * 2. Move the ROM to roms/<platform>/ and the save to saves/<platform>/,
- *    named after the ROM so mGBA finds it.
+ * 2. Move the ROM (or a cue sheet and its tracks) to roms/<platform>/ and
+ *    the save to saves/<platform>/, named after the ROM so the emulator
+ *    finds it.
  * 3. Return the library with the new (or restored) entry.
  */
 export const importGame = async ({
@@ -101,7 +182,7 @@ export const importGame = async ({
     save,
     now = new Date(),
 }: ImportGameInput): Promise<ImportGameOutput> => {
-    const id = await hashFile(rom.path);
+    const id = await hashGame(rom.path);
     const existing = library.games[id];
 
     if (existing && !existing.missing) {
@@ -111,39 +192,42 @@ export const importGame = async ({
         };
     }
 
-    const romExtension = path.extname(rom.path).toLowerCase();
     // A game coming back keeps its old name, so its save still matches
     const name = existing
         ? path.basename(existing.file, path.extname(existing.file))
-        : await findFreeName(
-              folders,
-              rom.platform,
-              path.basename(rom.path, path.extname(rom.path)),
-              romExtension
-          );
-    const romDestination = path.join(
+        : await findFreeName(folders, rom.platform, rom.path);
+    const files = await planGameFiles(
+        rom.path,
         folders.roms[rom.platform],
-        `${name}${romExtension}`
+        name
     );
+    // The id is the hash of the ROM, or of the cue's first track
+    files[0].hash = id;
+    // The ROM itself, or the cue sheet (planned last)
+    const romDestination = files[files.length - 1].destination;
     const saveDestination = path.join(
         folders.saves[rom.platform],
-        `${name}${SAVE_EXTENSION}`
+        saveFileName(rom.platform, name)
     );
 
     const warnings: ImportWarning[] = [];
-    if (!(await moveVerified(rom.path, romDestination, id))) {
+    if (!(await moveVerified(files))) {
         warnings.push('original-not-removed');
     }
 
-    if (save) {
+    if (save && !usesSavFiles(rom.platform)) {
+        // DuckStation memory cards aren't .sav files
+        warnings.push('save-not-imported');
+    } else if (save) {
         if (await exists(saveDestination)) {
             // Never overwrite a save that is already in the library
             warnings.push('existing-save-kept');
         } else {
             try {
-                const saveHash = await hashFile(save.path);
                 if (
-                    !(await moveVerified(save.path, saveDestination, saveHash))
+                    !(await moveVerified([
+                        { source: save.path, destination: saveDestination },
+                    ]))
                 ) {
                     warnings.push('save-original-not-removed');
                 }

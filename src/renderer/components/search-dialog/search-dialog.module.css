@@ -124,6 +124,10 @@
     background: var(--color-platform-gba);
 }
 
+.strip[data-platform='ps1'] {
+    background: var(--color-platform-ps1);
+}
+
 .resultTitle {
     flex: 1;
     min-width: 0;

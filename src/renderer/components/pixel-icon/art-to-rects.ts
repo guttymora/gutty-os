@@ -3,6 +3,11 @@ export type PixelArt = {
     rows: string[];
     /** Maps pixel keys to CSS colors */
     palette: Record<string, string>;
+    /**
+     * Art pixels per icon pixel (default 1). Density 2 art is drawn with
+     * pixels half the size, so a 32x24 icon fits where a 16x12 one would.
+     */
+    density?: number;
 };
 
 export type PixelRect = {

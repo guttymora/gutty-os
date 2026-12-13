@@ -82,7 +82,10 @@ describe('import IPC', () => {
         expect(electron.showOpenDialog).toHaveBeenNthCalledWith(1, {
             properties: ['openFile'],
             filters: [
-                { name: 'Game Boy ROMs', extensions: ['gb', 'gbc', 'gba'] },
+                {
+                    name: 'Games',
+                    extensions: ['gb', 'gbc', 'gba', 'chd', 'pbp', 'cue'],
+                },
             ],
         });
         expect(electron.showOpenDialog).toHaveBeenNthCalledWith(2, {

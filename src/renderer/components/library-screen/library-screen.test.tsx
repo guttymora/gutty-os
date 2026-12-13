@@ -306,6 +306,26 @@ describe('LibraryScreen', () => {
             );
             expect(screen.queryByRole('alert')).toBeNull();
         });
+
+        it('names DuckStation when a PlayStation game needs its setup', async () => {
+            launchGame.mockResolvedValue({
+                ok: false,
+                reason: 'emulator-setup-needed',
+            });
+            const vagrantStory = {
+                ...MOCK_GAMES[0],
+                id: 'vagrant-story',
+                title: 'Vagrant Story',
+                platform: 'ps1' as const,
+            };
+            render(<LibraryScreen games={[vagrantStory]} />);
+
+            fireEvent.keyDown(window, { key: 'a' });
+
+            expect(await screen.findByRole('alert')).toHaveTextContent(
+                'Open DuckStation once to finish its setup, then try again'
+            );
+        });
     });
 
     describe('search', () => {

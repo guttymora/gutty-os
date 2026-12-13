@@ -7,14 +7,14 @@ import { GameList } from '@components/game-list/game-list';
 import { PlatformSidebar } from '@components/platform-sidebar/platform-sidebar';
 import { SearchDialog } from '@components/search-dialog/search-dialog';
 import { CONTROLS } from '@data/controls';
-import type { PlatformFilter } from '@data/platforms';
+import { type PlatformFilter, PLATFORMS } from '@data/platforms';
 import { useKeyPress } from '@hooks/use-key-press';
 import type { Game } from '@shared/game';
 import { type LibraryStatus, useLibraryStore } from '@stores/library-store';
 import { useUiStore } from '@stores/ui-store';
 import { filterGames } from '@utils/games';
 
-import { LAUNCH_ERROR_MESSAGES } from './launch-messages';
+import { getLaunchErrorMessage } from './launch-messages';
 import styles from './library-screen.module.css';
 
 const EMPTY_MESSAGES: Record<LibraryStatus, string> = {
@@ -73,7 +73,12 @@ export const LibraryScreen = ({
         setLaunchError(undefined);
         const result = await launchGame(selectedGame.id);
         if (!result.ok) {
-            setLaunchError(LAUNCH_ERROR_MESSAGES[result.reason]);
+            setLaunchError(
+                getLaunchErrorMessage(
+                    result.reason,
+                    PLATFORMS[selectedGame.platform].emulator
+                )
+            );
         }
     };
 

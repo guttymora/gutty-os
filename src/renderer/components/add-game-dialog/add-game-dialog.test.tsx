@@ -159,7 +159,9 @@ describe('AddGameDialog', () => {
 
         await drop('game.zip');
 
-        expect(status()).toHaveTextContent('Use a .gb, .gbc or .gba ROM');
+        expect(status()).toHaveTextContent(
+            'Use a .gb, .gbc, .gba, .chd, .pbp or .cue game'
+        );
     });
 
     it('removes a chosen file', async () => {
@@ -334,5 +336,43 @@ describe('AddGameDialog', () => {
         await userEvent.click(panel());
 
         expect(useUiStore.getState().isAddGameOpen).toBe(true);
+    });
+
+    describe('PlayStation', () => {
+        const DISC: StagedFile = {
+            token: 'disc-token',
+            name: 'Vagrant Story.cue',
+            kind: 'rom',
+            platform: 'ps1',
+        };
+
+        it('lists disc formats when adding to PlayStation', () => {
+            render(<AddGameDialog platform="ps1" />);
+
+            expect(screen.getByText('.chd · .pbp · .cue')).toBeInTheDocument();
+        });
+
+        it('hides the save file for a disc and never sends one', async () => {
+            bridge.stageDroppedFile.mockImplementation(async (file) =>
+                staged(file.name.endsWith('.sav') ? SAVE : DISC)
+            );
+            bridge.importGame.mockResolvedValue({
+                status: 'added',
+                game: { ...GAME, platform: 'ps1' },
+                warnings: [],
+            });
+            render(<AddGameDialog />);
+
+            await drop('Vagrant Story.cue', 'Pokemon Emerald.sav');
+
+            expect(
+                screen.queryByRole('button', { name: /Save/ })
+            ).not.toBeInTheDocument();
+            await userEvent.click(addButton());
+            expect(bridge.importGame).toHaveBeenCalledWith(
+                'disc-token',
+                undefined
+            );
+        });
     });
 });

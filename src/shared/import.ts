@@ -16,7 +16,13 @@ export type StagedFile = {
 };
 
 export type StageErrorReason =
-    'cancelled' | 'unsupported' | 'too-large' | 'empty' | 'not-a-file';
+    | 'cancelled'
+    | 'unsupported'
+    | 'too-large'
+    | 'empty'
+    | 'not-a-file'
+    /** A .cue whose track files aren't next to it */
+    | 'missing-tracks';
 
 export type StageResult =
     | {

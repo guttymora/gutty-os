@@ -47,6 +47,34 @@ const LANDSCAPE_HANDHELD_ROWS = [
     '..kkkkkkkkkkkkkk..',
 ];
 
+// Grey console seen from above, drawn at twice the detail of the handhelds
+const CONSOLE_TOP_VIEW_ROWS = [
+    'kkkkkkkk................kkkkkkkk',
+    'kLLLLLLkkkkkkkkkkkkkkkkkkLLLLLLk',
+    'kLbbbbbmdLLLLLLLLLLLLLLmdLbbbbbk',
+    'kLbbbbbmdbbbbbbbbbbbbbbmdLbbbbbk',
+    'kLbbbbbmdbbbbddddddbbbbmdLbbbbbk',
+    'kLbbbbbmdbbddLLLLLLddbbmdLbbbbbk',
+    'kLbbbbbmdbbdLbbbbbbmdbbmdLbbbbbk',
+    'kLbbbbbmdbdLbbbbbbbbmdbmdLbbbbbk',
+    'kLbbDbbmdbdLbbbbbbbbmdbmdLbbbbbk',
+    'kLbbbbbmdbdLbbbrrbbbmdbmdLbbbbbk',
+    'kLbbbbbmdbdLbbyrgubbmdbmdLbbbbbk',
+    'kLbbbbbmdbdLbbbbbbbbmdbmdLbbbbbk',
+    'kLbbDbbmdbdLbbbbbbbbmdbmdLbDbbbk',
+    'kLbDmDbmdbbdmbbbbbbmdbbmdLDuDbbk',
+    'kLbbDbbmdbbddmmmmmmddbbmdLbDbbbk',
+    'kLbbbbbmdbbbbddddddbbbbmdLbbbbbk',
+    'kLbbbbbmdbbbbbbbbbbbbbbmdLbbbbbk',
+    'kLbbbbbmdbbbbbbbbbbbbbbmdLbbbbbk',
+    'kddddddmdddddddddddddddddddddddk',
+    'kmmmmmmmmmDDmDDmmmDDmDDmdmmmmmmk',
+    'kmmGmmmmmmkkmkkmmmkkmkkmdmmmmmmk',
+    'kmmmmmmkkkkkkkkkkkkkkkkkkmmmmmmk',
+    'kmmmmmmk................kmmmmmmk',
+    'kkkkkkkk................kkkkkkkk',
+];
+
 export const icons = {
     star: {
         rows: STAR_ROWS,
@@ -84,6 +112,24 @@ export const icons = {
             d: 'var(--color-device-bezel)',
             s: 'var(--color-device-gba-screen)',
             a: 'var(--color-device-gba-buttons)',
+        },
+    },
+    playStation: {
+        rows: CONSOLE_TOP_VIEW_ROWS,
+        density: 2,
+        palette: {
+            k: LINE,
+            L: 'var(--color-device-ps1-highlight)',
+            b: 'var(--color-device-ps1-body)',
+            m: 'var(--color-device-ps1-mid)',
+            d: 'var(--color-device-ps1-shade)',
+            D: 'var(--color-device-ps1-deep)',
+            // The logo, LED and open button keep their colors in every palette
+            r: '#d8434f',
+            y: '#e8c440',
+            g: '#3aa55a',
+            u: '#3f7fd1',
+            G: '#3fd16a',
         },
     },
 } satisfies Record<string, PixelArt>;
