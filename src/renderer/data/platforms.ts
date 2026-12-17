@@ -52,6 +52,12 @@ export const PLATFORMS: Record<Platform, PlatformInfo> = {
     },
 };
 
+/** Game file types for a platform, or for all of them */
+export const getExtensions = (filter: PlatformFilter) =>
+    (filter === 'all' ? (Object.keys(PLATFORMS) as Platform[]) : [filter])
+        .flatMap((id) => PLATFORMS[id].extensions)
+        .join(' · ');
+
 export const PLATFORM_FILTERS: {
     id: PlatformFilter;
     label: string;

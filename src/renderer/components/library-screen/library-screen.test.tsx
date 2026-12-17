@@ -90,6 +90,23 @@ describe('LibraryScreen', () => {
             expect(first).toHaveTextContent('Add a game');
         });
 
+        it('lists the file types of the selected platform', async () => {
+            render(<LibraryScreen games={MOCK_GAMES} />);
+            const addGame = () =>
+                screen.getByRole('button', { name: /Add a game/ });
+
+            expect(addGame()).toHaveTextContent(
+                '.gb · .gbc · .gba · .chd · .pbp · .cue'
+            );
+
+            await userEvent.click(
+                screen.getByRole('button', { name: 'PlayStation' })
+            );
+
+            expect(addGame()).toHaveTextContent('.chd · .pbp · .cue');
+            expect(addGame()).not.toHaveTextContent('.gb');
+        });
+
         it('opens the dialog and keeps the game details visible', async () => {
             render(<LibraryScreen games={MOCK_GAMES} />);
 

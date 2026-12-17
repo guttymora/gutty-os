@@ -11,6 +11,8 @@ type GameListProps = {
     onSelect: (id: string) => void;
     /** The "Add a game" item at the top of the list */
     onAddGame?: () => void;
+    /** File types shown under the "Add a game" item */
+    addGameHint?: string;
     /** Shown under the "Add a game" item when there are no games */
     emptyMessage?: string;
 };
@@ -20,6 +22,7 @@ export const GameList = ({
     selectedId,
     onSelect,
     onAddGame,
+    addGameHint,
     emptyMessage = 'No games yet',
 }: GameListProps) => (
     <section className={styles.panel} aria-label="Games">
@@ -35,9 +38,7 @@ export const GameList = ({
                     </span>
                     <span className={styles.text}>
                         <span className={styles.title}>Add a game</span>
-                        <span className={styles.platform}>
-                            .gb · .gbc · .gba
-                        </span>
+                        <span className={styles.platform}>{addGameHint}</span>
                     </span>
                 </button>
             </li>
