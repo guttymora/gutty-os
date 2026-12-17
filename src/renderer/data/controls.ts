@@ -1,4 +1,4 @@
-export type ControlId = 'a' | 'b' | 'x' | 'y' | 'options';
+export type ControlId = 'a' | 'b' | 'x' | 'y' | 'edit' | 'options';
 
 type Control = {
     /** Action shown in the hint bar */
@@ -15,5 +15,6 @@ export const CONTROLS: Record<ControlId, Control> = {
     b: { label: 'Back', glyph: 'B', keys: ['b', 'Backspace'] },
     x: { label: 'Search', glyph: 'X', keys: ['x'] },
     y: { label: 'Random', glyph: 'Y', keys: ['y'] },
+    edit: { label: 'Edit', glyph: 'E', keys: ['e'] },
     options: { label: 'Options', glyph: 'Tab', keys: ['Tab'] },
 };

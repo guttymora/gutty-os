@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { AddGameDialog } from '@components/add-game-dialog/add-game-dialog';
 import { ButtonHints } from '@components/button-hints/button-hints';
+import { EditGameDialog } from '@components/edit-game-dialog/edit-game-dialog';
 import { GameDetails } from '@components/game-details/game-details';
 import { GameList } from '@components/game-list/game-list';
 import { PlatformSidebar } from '@components/platform-sidebar/platform-sidebar';
@@ -52,6 +53,8 @@ export const LibraryScreen = ({
     const openAddGame = useUiStore((state) => state.openAddGame);
     const isSearchOpen = useUiStore((state) => state.isSearchOpen);
     const openSearch = useUiStore((state) => state.openSearch);
+    const isEditGameOpen = useUiStore((state) => state.isEditGameOpen);
+    const openEditGame = useUiStore((state) => state.openEditGame);
     const playingId = useLibraryStore((state) => state.playingId);
     const launchGame = useLibraryStore((state) => state.launchGame);
     const [launchError, setLaunchError] = useState<string>();
@@ -84,7 +87,11 @@ export const LibraryScreen = ({
 
     // Library shortcuts are off while a dialog covers it or a game runs
     const acceptsInput =
-        isActive && !isAddGameOpen && !isSearchOpen && !playingId;
+        isActive &&
+        !isAddGameOpen &&
+        !isSearchOpen &&
+        !isEditGameOpen &&
+        !playingId;
 
     // A plays the selected game
     useKeyPress(CONTROLS.a.keys, () => void play(), {
@@ -94,6 +101,11 @@ export const LibraryScreen = ({
 
     // X searches every platform
     useKeyPress(CONTROLS.x.keys, openSearch, { enabled: acceptsInput });
+
+    // E edits the selected game's cover and rating
+    useKeyPress(CONTROLS.edit.keys, openEditGame, {
+        enabled: acceptsInput && selectedGame !== undefined,
+    });
 
     const select = (id: string) => {
         setLaunchError(undefined);
@@ -134,6 +146,7 @@ export const LibraryScreen = ({
                     onPress={{
                         a: selectedGame ? () => void play() : undefined,
                         x: openSearch,
+                        edit: selectedGame ? openEditGame : undefined,
                         options: openOptions,
                     }}
                 />
@@ -153,6 +166,9 @@ export const LibraryScreen = ({
                 />
             )}
             {isSearchOpen && <SearchDialog games={games} onOpen={showGame} />}
+            {isEditGameOpen && selectedGame && (
+                <EditGameDialog game={selectedGame} />
+            )}
         </div>
     );
 };

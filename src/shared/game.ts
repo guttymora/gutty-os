@@ -12,7 +12,7 @@ export type Game = {
     id: string;
     title: string;
     platform: Platform;
-    /** App URL for the cover image, once covers are supported */
+    /** The user's cover image (a gutty-cover:// URL), if it has one */
     coverUrl?: string;
     releaseYear?: number;
     publisher?: string;

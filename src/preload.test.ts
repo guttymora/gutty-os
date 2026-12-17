@@ -158,6 +158,18 @@ describe('preload bridge <-> main process', () => {
             }
         ),
         importGame: vi.fn(async () => ADDED),
+        setRating: vi.fn(async (_id: string, rating: number) => ({
+            ok: true as const,
+            game: { ...LIBRARY[0], rating },
+        })),
+        setCover: vi.fn(async () => ({
+            ok: true as const,
+            game: { ...LIBRARY[0], coverUrl: 'gutty-cover://cover/x' },
+        })),
+        removeCover: vi.fn(async () => ({
+            ok: true as const,
+            game: LIBRARY[0],
+        })),
         launchGame: vi.fn(
             async (_id: string, onExit: (game: Game | undefined) => void) => {
                 exitGame = () => onExit(LIBRARY[0]);
@@ -177,6 +189,7 @@ describe('preload bridge <-> main process', () => {
         const { registerLibraryIpc } = await import('./main/ipc/library');
         const { registerImportIpc } = await import('./main/ipc/import');
         const { registerGameIpc } = await import('./main/ipc/game');
+        const { registerEditIpc } = await import('./main/ipc/edit');
         const { ImportStaging } = await import('./main/library/import-staging');
         registerWindowControls();
         registerLibraryIpc(() => library as unknown as LibraryManager);
@@ -185,6 +198,7 @@ describe('preload bridge <-> main process', () => {
             getLibrary: () => library as unknown as LibraryManager,
         });
         registerGameIpc(() => library as unknown as LibraryManager);
+        registerEditIpc(() => library as unknown as LibraryManager);
         await import('./preload');
         bridgeAPI = ipc.exposed.bridgeAPI as BridgeAPI;
     });
@@ -299,7 +313,7 @@ describe('preload bridge <-> main process', () => {
         const result = await bridgeAPI.chooseImportFile('rom', 'gb');
 
         expect(ipc.showOpenDialog).toHaveBeenCalledWith(ipc.window, {
-            properties: ['openFile'],
+            properties: ['openFile', 'multiSelections'],
             filters: [{ name: 'Games', extensions: ['gb'] }],
         });
         expect(result).toMatchObject({ ok: true, file: { name: 'Tetris.gb' } });
@@ -410,6 +424,26 @@ describe('preload bridge <-> main process', () => {
         ]);
     });
 
+    it('edits a game by id and gets it back', async () => {
+        await expect(
+            bridgeAPI.setRating(LIBRARY[0].id, 3)
+        ).resolves.toMatchObject({ ok: true, game: { rating: 3 } });
+        expect(library.setRating).toHaveBeenCalledWith(LIBRARY[0].id, 3);
+
+        ipc.dropped.path = '/Users/player/cover.png';
+        await bridgeAPI.setDroppedCover(
+            LIBRARY[0].id,
+            new File(['x'], 'cover.png')
+        );
+        expect(library.setCover).toHaveBeenCalledWith(
+            LIBRARY[0].id,
+            '/Users/player/cover.png'
+        );
+
+        await bridgeAPI.removeCover(LIBRARY[0].id);
+        expect(library.removeCover).toHaveBeenCalledWith(LIBRARY[0].id);
+    });
+
     it('only sends on channels that have a handler', async () => {
         ipc.sentChannels.clear();
         ipc.showOpenDialog.mockResolvedValue({ canceled: true, filePaths: [] });
@@ -422,6 +456,10 @@ describe('preload bridge <-> main process', () => {
             onLibraryMoveProgress: [() => undefined],
             launchGame: ['game-id'],
             onGameExited: [() => undefined],
+            setRating: ['game-id', 3],
+            chooseCover: ['game-id'],
+            setDroppedCover: ['game-id', new File(['x'], 'cover.png')],
+            removeCover: ['game-id'],
         };
         const callEveryBridgeFunction = async () => {
             for (const [name, value] of Object.entries(bridgeAPI)) {

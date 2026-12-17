@@ -204,6 +204,49 @@ describe('LibraryManager', () => {
         expect(imported).toEqual({ status: 'error', reason: 'busy' });
     });
 
+    it('edits a game and finds its cover', async () => {
+        await addRomByHand();
+        const [game] = manager.getGames();
+        const image = path.join(sandbox, 'box.png');
+        await writeFile(
+            image,
+            Buffer.from([
+                0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+            ])
+        );
+
+        expect(await manager.setRating(game.id, 4)).toMatchObject({ ok: true });
+        expect(await manager.setCover(game.id, image)).toMatchObject({
+            ok: true,
+        });
+        expect(manager.getCoverPath(game.id)).toBe(
+            path.join(home, 'gutty-os/covers/gba/Golden Sun.png')
+        );
+        expect(await manager.removeCover(game.id)).toMatchObject({ ok: true });
+        expect(manager.getCoverPath(game.id)).toBeUndefined();
+    });
+
+    it('does not edit a game while the library is moving', async () => {
+        await addRomByHand();
+        const [game] = manager.getGames();
+        const { token } = await stage();
+
+        const moving = manager.moveTo(token);
+        const results = await Promise.all([
+            manager.setRating(game.id, 4),
+            manager.setCover(game.id, '/cover.png'),
+            manager.removeCover(game.id),
+        ]);
+        await moving;
+
+        expect(results).toEqual([
+            { ok: false, reason: 'busy' },
+            { ok: false, reason: 'busy' },
+            { ok: false, reason: 'busy' },
+        ]);
+        expect(manager.getGames()[0].rating).toBe(0);
+    });
+
     it('does not move the library while a game is being imported', async () => {
         const rom = path.join(sandbox, 'Tetris.gb');
         await writeFile(rom, 'tetris');

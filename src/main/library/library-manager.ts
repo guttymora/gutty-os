@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
+import type { EditResult } from '@shared/edit';
 import type { Game } from '@shared/game';
 import type { ImportResult } from '@shared/import';
 import type { LaunchResult } from '@shared/launch';
@@ -75,6 +76,29 @@ export class LibraryManager {
             return Promise.resolve({ status: 'error', reason: 'busy' });
         }
         return this.library.importGame(rom, save);
+    }
+
+    setRating(id: string, rating: unknown): Promise<EditResult> {
+        return this.unlessMoving(() => this.library.setRating(id, rating));
+    }
+
+    setCover(id: string, imagePath: string): Promise<EditResult> {
+        return this.unlessMoving(() => this.library.setCover(id, imagePath));
+    }
+
+    removeCover(id: string): Promise<EditResult> {
+        return this.unlessMoving(() => this.library.removeCover(id));
+    }
+
+    getCoverPath(id: string) {
+        return this.library.getCoverPath(id);
+    }
+
+    /** Game edits are refused while the library moves */
+    private unlessMoving(edit: () => Promise<EditResult>) {
+        return this.moving
+            ? Promise.resolve<EditResult>({ ok: false, reason: 'busy' })
+            : edit();
     }
 
     /**

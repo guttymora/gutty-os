@@ -78,6 +78,15 @@ type AddGameDialogProps = {
     onAdded?: (game: Game) => void;
 };
 
+/**
+ * A .cue dropped with its .bin tracks: the tracks only come along so macOS
+ * lets GuttyOS read them, the .cue is the game.
+ */
+const withoutDiscTracks = (files: File[]) =>
+    files.some((file) => file.name.toLowerCase().endsWith('.cue'))
+        ? files.filter((file) => !file.name.toLowerCase().endsWith('.bin'))
+        : files;
+
 export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
     const addGame = useLibraryStore((state) => state.addGame);
     const closeAddGame = useUiStore((state) => state.closeAddGame);
@@ -135,7 +144,7 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
         event.preventDefault();
         setIsDragOver(false);
         setMessage(undefined);
-        const files = Array.from(event.dataTransfer.files);
+        const files = withoutDiscTracks(Array.from(event.dataTransfer.files));
         if (files.length === 0) {
             return;
         }

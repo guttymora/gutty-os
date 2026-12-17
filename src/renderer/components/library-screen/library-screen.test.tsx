@@ -394,4 +394,57 @@ describe('LibraryScreen', () => {
             );
         });
     });
+
+    describe('editing a game', () => {
+        beforeEach(() => {
+            useUiStore.setState({
+                isEditGameOpen: false,
+                isSearchOpen: false,
+                isAddGameOpen: false,
+            });
+        });
+
+        it('opens with E and from the E hint for the selected game', async () => {
+            render(<LibraryScreen games={MOCK_GAMES} />);
+
+            fireEvent.keyDown(window, { key: 'e' });
+            const dialog = screen.getByRole('dialog', { name: 'Edit game' });
+            expect(dialog).toHaveTextContent('Advance Wars');
+
+            act(() => useUiStore.setState({ isEditGameOpen: false }));
+            await userEvent.click(
+                screen.getByRole('button', { name: 'EEdit' })
+            );
+            expect(
+                screen.getByRole('dialog', { name: 'Edit game' })
+            ).toBeVisible();
+        });
+
+        it('ignores E while the library is covered or empty', () => {
+            const { unmount } = render(
+                <LibraryScreen games={MOCK_GAMES} isActive={false} />
+            );
+            fireEvent.keyDown(window, { key: 'e' });
+            expect(screen.queryByRole('dialog')).toBeNull();
+            unmount();
+
+            render(<LibraryScreen games={[]} />);
+            fireEvent.keyDown(window, { key: 'e' });
+            expect(screen.queryByRole('dialog')).toBeNull();
+        });
+
+        it("doesn't play or search while the dialog is open", () => {
+            const launchGame = vi.fn();
+            vi.stubGlobal('bridgeAPI', { launchGame });
+            render(<LibraryScreen games={MOCK_GAMES} />);
+
+            fireEvent.keyDown(window, { key: 'e' });
+            fireEvent.keyDown(window, { key: 'a' });
+            fireEvent.keyDown(window, { key: 'x' });
+
+            expect(launchGame).not.toHaveBeenCalled();
+            expect(useUiStore.getState().isSearchOpen).toBe(false);
+            vi.unstubAllGlobals();
+        });
+    });
 });

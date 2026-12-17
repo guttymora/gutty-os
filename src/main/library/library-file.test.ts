@@ -152,6 +152,44 @@ describe('toGames', () => {
         expect(JSON.stringify(game)).not.toContain('roms/');
     });
 
+    it('gives a game with a cover its gutty-cover:// URL', () => {
+        const [game] = toGames({
+            version: 1,
+            games: {
+                [EMERALD_ID]: {
+                    ...emerald,
+                    cover: {
+                        file: 'covers/gba/Pokemon Emerald.png',
+                        modifiedAt: '2026-12-17T10:00:00.000Z',
+                    },
+                },
+            },
+        });
+
+        expect(game.coverUrl).toBe(
+            `gutty-cover://cover/${EMERALD_ID}?v=2026-12-17T10%3A00%3A00.000Z`
+        );
+        expect(game.coverUrl).not.toContain('covers/');
+    });
+
+    it('skips a game whose cover is not a file and a date', async () => {
+        const root = await mkdtemp(path.join(tmpdir(), 'gutty-os-test-'));
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        await writeFile(
+            path.join(root, LIBRARY_FILE_NAME),
+            JSON.stringify({
+                version: 1,
+                games: {
+                    [EMERALD_ID]: { ...emerald, cover: 'covers/gba/x.png' },
+                },
+            })
+        );
+
+        expect((await loadLibrary(root)).games).toEqual({});
+        await rm(root, { recursive: true, force: true });
+        vi.restoreAllMocks();
+    });
+
     it('leaves out games whose file is missing', () => {
         const games = toGames({
             version: 1,

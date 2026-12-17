@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { type Platform, PLATFORM_IDS } from '@shared/game';
 
+import { listCovers, moveCovers } from './covers';
 import {
     CUE_EXTENSION,
     hashGame,
@@ -91,8 +92,8 @@ const moveIfFree = async (from: string, to: string) => {
 };
 
 /**
- * A renamed ROM takes its save and save states along. Returns the files that
- * stayed behind because the new name was already taken.
+ * A renamed ROM takes its save, save states and cover along. Returns the
+ * files that stayed behind because the new name was already taken.
  */
 const moveGameData = async (
     folders: LibraryFolders,
@@ -127,6 +128,13 @@ const moveGameData = async (
             leftBehind.push(path.relative(folders.root, source));
         }
     }
+    const coversLeft = await moveCovers(
+        { dir: folders.covers[from.platform], name: from.name },
+        { dir: folders.covers[to.platform], name: to.name }
+    );
+    leftBehind.push(
+        ...coversLeft.map((cover) => path.relative(folders.root, cover))
+    );
     return leftBehind;
 };
 
@@ -283,6 +291,33 @@ export const rescanLibrary = async ({
         if (!found.has(id) && !record.missing) {
             update(id, { ...record, missing: true });
             report.missing.push(record.file);
+        }
+    }
+
+    // Covers follow what is in covers/, so images copied in by hand count
+    for (const platform of PLATFORM_IDS) {
+        const dir = folders.covers[platform];
+        const covers = await listCovers(dir);
+        for (const [id, record] of Object.entries(games)) {
+            if (record.platform !== platform || record.missing) {
+                continue;
+            }
+            const name = covers.get(baseName(record.file));
+            const cover = name
+                ? {
+                      file: `covers/${platform}/${name}`,
+                      modifiedAt: (
+                          await stat(path.join(dir, name))
+                      ).mtime.toISOString(),
+                  }
+                : undefined;
+            if (
+                cover?.file !== record.cover?.file ||
+                cover?.modifiedAt !== record.cover?.modifiedAt
+            ) {
+                // An undefined cover is left out of library.json
+                update(id, { ...record, cover });
+            }
         }
     }
 

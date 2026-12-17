@@ -1,5 +1,10 @@
 import { app, BrowserWindow } from 'electron';
 
+import {
+    registerCoverProtocol,
+    registerCoverScheme,
+} from './main/ipc/cover-protocol';
+import { registerEditIpc } from './main/ipc/edit';
 import { registerGameIpc } from './main/ipc/game';
 import { registerImportIpc } from './main/ipc/import';
 import { registerLibraryIpc } from './main/ipc/library';
@@ -7,6 +12,8 @@ import { registerWindowControls } from './main/ipc/window-controls';
 import { ImportStaging } from './main/library/import-staging';
 import { LibraryManager } from './main/library/library-manager';
 import { createMainWindow } from './main/windows/main-window';
+
+registerCoverScheme();
 
 app.whenReady().then(async () => {
     let library: LibraryManager | undefined;
@@ -23,6 +30,8 @@ app.whenReady().then(async () => {
     registerWindowControls();
     registerLibraryIpc(() => library);
     registerGameIpc(() => library);
+    registerEditIpc(() => library);
+    registerCoverProtocol(() => library);
     registerImportIpc({
         staging: new ImportStaging(),
         getLibrary: () => library,

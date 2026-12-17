@@ -1,0 +1,18 @@
+.stars {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.star {
+    display: flex;
+    padding: 2px;
+    border: var(--pixel) solid transparent;
+    border-radius: 2px;
+    background: none;
+}
+
+.star:hover,
+.star:focus-visible {
+    border-color: var(--color-line);
+    background: var(--color-surface);
+}

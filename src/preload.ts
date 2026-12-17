@@ -7,6 +7,7 @@ import {
     webUtils,
 } from 'electron';
 
+import type { EditResult } from '@shared/edit';
 import type { Game, Platform } from '@shared/game';
 import type { ImportFileKind, ImportResult, StageResult } from '@shared/import';
 import { IpcChannels, IpcEvents } from '@shared/ipc-channels';
@@ -42,6 +43,19 @@ const bridgeAPI = {
         ipcRenderer.invoke(IpcChannels.IMPORT_CHOOSE_FILE, kind, platform),
     importGame: (romToken: string, saveToken?: string): Promise<ImportResult> =>
         ipcRenderer.invoke(IpcChannels.IMPORT_GAME, { romToken, saveToken }),
+    setRating: (id: string, rating: number): Promise<EditResult> =>
+        ipcRenderer.invoke(IpcChannels.GAME_SET_RATING, id, rating),
+    chooseCover: (id: string): Promise<EditResult> =>
+        ipcRenderer.invoke(IpcChannels.GAME_CHOOSE_COVER, id),
+    /** Like stageDroppedFile, the image path is resolved here */
+    setDroppedCover: (id: string, file: File): Promise<EditResult> =>
+        ipcRenderer.invoke(
+            IpcChannels.GAME_SET_DROPPED_COVER,
+            id,
+            webUtils.getPathForFile(file)
+        ),
+    removeCover: (id: string): Promise<EditResult> =>
+        ipcRenderer.invoke(IpcChannels.GAME_REMOVE_COVER, id),
     launchGame: (id: string): Promise<LaunchResult> =>
         ipcRenderer.invoke(IpcChannels.GAME_LAUNCH, id),
     /**

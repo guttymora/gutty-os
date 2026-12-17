@@ -38,12 +38,15 @@ describe('GameDetails', () => {
     it('uses the cover image when the game has one', () => {
         render(
             <GameDetails
-                game={{ ...game, coverUrl: 'gutty://cover/super-mario-land' }}
+                game={{
+                    ...game,
+                    coverUrl: 'gutty-cover://cover/super-mario-land',
+                }}
             />
         );
 
         expect(
             screen.getByRole('img', { name: 'Super Mario Land cover' })
-        ).toHaveAttribute('src', 'gutty://cover/super-mario-land');
+        ).toHaveAttribute('src', 'gutty-cover://cover/super-mario-land');
     });
 });

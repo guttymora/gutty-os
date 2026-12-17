@@ -1,0 +1,149 @@
+.backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--color-paper) 70%, transparent);
+}
+
+.dialog {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: min(440px, 90%);
+    padding: var(--space-4);
+    background: var(--color-paper);
+    box-shadow: var(--pixel-border);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.title {
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.close,
+.button {
+    border: var(--pixel) solid var(--color-line);
+    border-radius: 2px;
+    background: var(--color-surface);
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.close {
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--font-size-sm);
+}
+
+.button {
+    padding: 2px var(--space-2);
+    background: var(--color-paper);
+    font-size: var(--font-size-xs);
+}
+
+.button:hover {
+    background: var(--color-surface);
+}
+
+.game {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.gameTitle {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.badge {
+    padding: 0 var(--space-1);
+    border: var(--pixel) solid var(--color-line);
+    border-radius: 2px;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.label {
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+}
+
+.coverRow {
+    display: flex;
+    gap: var(--space-3);
+}
+
+.preview {
+    flex: none;
+    width: 128px;
+}
+
+.dropZone {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: var(--pixel) dashed var(--color-ink-faint);
+    border-radius: 2px;
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
+.dropZone[data-drag-over='true'] {
+    border-color: var(--color-line);
+    background: var(--color-surface);
+}
+
+.actions {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.ratingRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.ratingText {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+}
+
+.hint,
+.note {
+    font-size: var(--font-size-xs);
+    color: var(--color-ink-muted);
+}
+
+.error {
+    padding: var(--space-2);
+    border-left: calc(var(--pixel) * 2) solid var(--color-button-a);
+    background: var(--color-surface);
+    font-size: var(--font-size-sm);
+}
