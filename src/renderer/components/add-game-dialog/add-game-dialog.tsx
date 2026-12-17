@@ -1,6 +1,6 @@
 import { type DragEvent, useState } from 'react';
 
-import { PLATFORMS } from '@data/platforms';
+import { getExtensions, PLATFORMS } from '@data/platforms';
 import { useKeyPress } from '@hooks/use-key-press';
 import type { Game, Platform } from '@shared/game';
 import type { ImportFileKind, StagedFile, StageResult } from '@shared/import';
@@ -94,9 +94,6 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
     const takesSaveFile = rom?.platform
         ? PLATFORMS[rom.platform].takesSaveFile
         : true;
-    const romExtensions = (
-        platform ? [platform] : (Object.keys(PLATFORMS) as Platform[])
-    ).flatMap((id) => PLATFORMS[id].extensions);
 
     const showStageError = (result: StageResult) => {
         if (!result.ok && result.reason !== 'cancelled') {
@@ -253,7 +250,7 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
 
                 <FileSlot
                     label="ROM"
-                    placeholder={romExtensions.join(' · ')}
+                    placeholder={getExtensions(platform ?? 'all')}
                     file={rom}
                     onChoose={() => choose('rom')}
                     onClear={() => setRom(undefined)}

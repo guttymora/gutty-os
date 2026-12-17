@@ -7,7 +7,7 @@ import { GameList } from '@components/game-list/game-list';
 import { PlatformSidebar } from '@components/platform-sidebar/platform-sidebar';
 import { SearchDialog } from '@components/search-dialog/search-dialog';
 import { CONTROLS } from '@data/controls';
-import { type PlatformFilter, PLATFORMS } from '@data/platforms';
+import { getExtensions, type PlatformFilter, PLATFORMS } from '@data/platforms';
 import { useKeyPress } from '@hooks/use-key-press';
 import type { Game } from '@shared/game';
 import { type LibraryStatus, useLibraryStore } from '@stores/library-store';
@@ -117,6 +117,7 @@ export const LibraryScreen = ({
                 selectedId={selectedGame?.id}
                 onSelect={select}
                 onAddGame={openAddGame}
+                addGameHint={getExtensions(platform)}
             />
             {selectedGame ? (
                 <GameDetails game={selectedGame} />

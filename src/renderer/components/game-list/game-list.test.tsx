@@ -70,11 +70,17 @@ describe('GameList', () => {
     it('starts with an "Add a game" item', async () => {
         const onAddGame = vi.fn();
         render(
-            <GameList games={games} onSelect={vi.fn()} onAddGame={onAddGame} />
+            <GameList
+                games={games}
+                onSelect={vi.fn()}
+                onAddGame={onAddGame}
+                addGameHint=".gb · .gbc"
+            />
         );
         const [first] = screen.getAllByRole('button');
 
         expect(first).toHaveTextContent('Add a game');
+        expect(first).toHaveTextContent('.gb · .gbc');
         await userEvent.click(first);
         expect(onAddGame).toHaveBeenCalledOnce();
     });
