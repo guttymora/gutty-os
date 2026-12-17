@@ -1,8 +1,7 @@
 import { PixelIcon } from '@components/pixel-icon/pixel-icon';
+import { MAX_RATING } from '@shared/edit';
 
 import styles from './rating-stars.module.css';
-
-const MAX_RATING = 5;
 
 type RatingStarsProps = {
     rating: number;

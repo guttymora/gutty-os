@@ -2,7 +2,7 @@ import { CONTROLS, type ControlId } from '@data/controls';
 
 import styles from './button-hints.module.css';
 
-const HINT_ORDER: ControlId[] = ['a', 'b', 'x', 'y', 'options'];
+const HINT_ORDER: ControlId[] = ['a', 'b', 'x', 'y', 'edit', 'options'];
 
 type ButtonHintsProps = {
     /** Hints with a handler can also be clicked */

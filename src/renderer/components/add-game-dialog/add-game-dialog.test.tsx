@@ -352,6 +352,37 @@ describe('AddGameDialog', () => {
             expect(screen.getByText('.chd · .pbp · .cue')).toBeInTheDocument();
         });
 
+        it('takes a .cue dropped with its tracks as one game', async () => {
+            bridge.stageDroppedFile.mockResolvedValue(staged(DISC));
+            render(<AddGameDialog />);
+
+            await drop(
+                'Vagrant Story (Track 1).bin',
+                'Vagrant Story.cue',
+                'Vagrant Story (Track 2).bin'
+            );
+
+            expect(bridge.stageDroppedFile).toHaveBeenCalledOnce();
+            expect(bridge.stageDroppedFile.mock.calls[0][0].name).toBe(
+                'Vagrant Story.cue'
+            );
+            expect(addButton()).toBeEnabled();
+        });
+
+        it("explains tracks macOS didn't let GuttyOS read", async () => {
+            bridge.stageDroppedFile.mockResolvedValue({
+                ok: false,
+                reason: 'tracks-blocked',
+            });
+            render(<AddGameDialog />);
+
+            await drop('Digimon World.cue');
+
+            expect(status()).toHaveTextContent(
+                'Choose the .cue and its .bin files together, or move them out of Downloads'
+            );
+        });
+
         it('hides the save file for a disc and never sends one', async () => {
             bridge.stageDroppedFile.mockImplementation(async (file) =>
                 staged(file.name.endsWith('.sav') ? SAVE : DISC)

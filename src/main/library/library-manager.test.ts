@@ -204,6 +204,27 @@ describe('LibraryManager', () => {
         expect(imported).toEqual({ status: 'error', reason: 'busy' });
     });
 
+    it('does not edit a game while the library is moving', async () => {
+        await addRomByHand();
+        const [game] = manager.getGames();
+        const { token } = await stage();
+
+        const moving = manager.moveTo(token);
+        const results = await Promise.all([
+            manager.setRating(game.id, 4),
+            manager.setCover(game.id, '/cover.png'),
+            manager.removeCover(game.id),
+        ]);
+        await moving;
+
+        expect(results).toEqual([
+            { ok: false, reason: 'busy' },
+            { ok: false, reason: 'busy' },
+            { ok: false, reason: 'busy' },
+        ]);
+        expect(manager.getGames()[0].rating).toBe(0);
+    });
+
     it('does not move the library while a game is being imported', async () => {
         const rom = path.join(sandbox, 'Tetris.gb');
         await writeFile(rom, 'tetris');

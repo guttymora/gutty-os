@@ -11,7 +11,14 @@ describe('ButtonHints', () => {
 
         expect(
             screen.getAllByRole('listitem').map((item) => item.textContent)
-        ).toEqual(['APlay', 'BBack', 'XSearch', 'YRandom', 'TabOptions']);
+        ).toEqual([
+            'APlay',
+            'BBack',
+            'XSearch',
+            'YRandom',
+            'EEdit',
+            'TabOptions',
+        ]);
     });
 
     it('makes hints with a handler clickable', async () => {

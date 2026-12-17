@@ -21,7 +21,13 @@ import { hashFile } from './hash-file';
 import { LIBRARY_FILE_NAME } from './library-file';
 
 /** What gets moved: everything GuttyOS manages inside the library folder */
-const LIBRARY_ENTRIES = ['roms', 'saves', 'states', LIBRARY_FILE_NAME];
+const LIBRARY_ENTRIES = [
+    'roms',
+    'saves',
+    'states',
+    'covers',
+    LIBRARY_FILE_NAME,
+];
 
 /** Files Finder may create in a brand-new folder; they don't make it "used" */
 const IGNORED_FILES = new Set(['.DS_Store']);

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -164,6 +164,21 @@ describe('ImportStaging', () => {
             expect(await staging.stage(empty)).toEqual({
                 ok: false,
                 reason: 'missing-tracks',
+            });
+        });
+
+        it("says so when macOS doesn't let GuttyOS read the tracks", async () => {
+            // Like a .bin in Downloads: it shows up but can't be opened
+            const track = await file('Track 1.bin', 'data');
+            await chmod(track, 0o000);
+            const cue = await file(
+                'Digimon.cue',
+                'FILE "Track 1.bin" BINARY\n'
+            );
+
+            expect(await staging.stage(cue)).toEqual({
+                ok: false,
+                reason: 'tracks-blocked',
             });
         });
 

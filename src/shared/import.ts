@@ -22,7 +22,9 @@ export type StageErrorReason =
     | 'empty'
     | 'not-a-file'
     /** A .cue whose track files aren't next to it */
-    | 'missing-tracks';
+    | 'missing-tracks'
+    /** macOS didn't let GuttyOS read a .cue's tracks (e.g. in Downloads) */
+    | 'tracks-blocked';
 
 export type StageResult =
     | {

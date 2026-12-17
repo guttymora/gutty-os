@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { EditResult } from '@shared/edit';
+import type { Game } from '@shared/game';
+import { useLibraryStore } from '@stores/library-store';
+import { useUiStore } from '@stores/ui-store';
+
+import { EditGameDialog } from './edit-game-dialog';
+
+const GAME: Game = {
+    id: 'f3ae088181bf583e55daf962a92bb46f4f1d07b7',
+    title: 'Advance Wars',
+    platform: 'gba',
+    rating: 2,
+    playTimeMinutes: 0,
+    isFavorite: false,
+    addedAt: '2026-10-13T12:00:00.000Z',
+};
+
+const edited = (changes: Partial<Game>): EditResult => ({
+    ok: true,
+    game: { ...GAME, ...changes },
+});
+
+const bridge = {
+    setRating: vi.fn(async (_id: string, rating: number) => edited({ rating })),
+    chooseCover: vi.fn<(id: string) => Promise<EditResult>>(),
+    setDroppedCover: vi.fn<(id: string, file: File) => Promise<EditResult>>(),
+    removeCover: vi.fn<(id: string) => Promise<EditResult>>(),
+};
+
+const star = (count: number) =>
+    screen.getByRole('radio', {
+        name: count === 1 ? '1 star' : `${count} stars`,
+    });
+
+const renderDialog = (game: Game = GAME) => {
+    useLibraryStore.setState({ games: [game] });
+    return render(<EditGameDialog game={game} />);
+};
+
+describe('EditGameDialog', () => {
+    beforeEach(() => {
+        vi.stubGlobal('bridgeAPI', bridge);
+        useUiStore.setState({ isEditGameOpen: true });
+    });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('shows the game, its rating and no Remove without a cover', () => {
+        renderDialog();
+
+        expect(screen.getByRole('dialog', { name: 'Edit game' })).toBeVisible();
+        expect(star(2)).toBeChecked();
+        expect(screen.getByText('2 of 5')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    });
+
+    it('rates with a star and saves it right away', async () => {
+        renderDialog();
+
+        await userEvent.click(star(4));
+
+        expect(bridge.setRating).toHaveBeenCalledWith(GAME.id, 4);
+        expect(star(4)).toBeChecked();
+        expect(useLibraryStore.getState().games[0].rating).toBe(4);
+    });
+
+    it('clears the rating when the same star is picked again', async () => {
+        renderDialog();
+
+        await userEvent.click(star(2));
+
+        expect(bridge.setRating).toHaveBeenCalledWith(GAME.id, 0);
+        expect(screen.getByText('Not rated')).toBeVisible();
+    });
+
+    it('rates with ← and →, between 0 and 5 stars', async () => {
+        renderDialog({ ...GAME, rating: 5 });
+
+        await act(async () => {
+            fireEvent.keyDown(window, { key: 'ArrowRight' });
+        });
+        expect(bridge.setRating).not.toHaveBeenCalled();
+
+        await act(async () => {
+            fireEvent.keyDown(window, { key: 'ArrowLeft' });
+        });
+        expect(bridge.setRating).toHaveBeenCalledWith(GAME.id, 4);
+    });
+
+    it('puts the rating back when it could not be saved', async () => {
+        bridge.setRating.mockResolvedValueOnce({ ok: false, reason: 'busy' });
+        renderDialog();
+
+        await userEvent.click(star(5));
+
+        expect(star(2)).toBeChecked();
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Your library is busy'
+        );
+    });
+
+    it('sets a chosen cover and shows it', async () => {
+        bridge.chooseCover.mockResolvedValue(
+            edited({ coverUrl: 'gutty-cover://cover/x?v=1' })
+        );
+        renderDialog();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Choose…' }));
+
+        expect(bridge.chooseCover).toHaveBeenCalledWith(GAME.id);
+        expect(useLibraryStore.getState().games[0].coverUrl).toBe(
+            'gutty-cover://cover/x?v=1'
+        );
+    });
+
+    it('says nothing when the image dialog is cancelled', async () => {
+        bridge.chooseCover.mockResolvedValue({
+            ok: false,
+            reason: 'cancelled',
+        });
+        renderDialog();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Choose…' }));
+
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('sets a dropped image and explains a wrong one', async () => {
+        bridge.setDroppedCover.mockResolvedValue({
+            ok: false,
+            reason: 'unsupported',
+        });
+        renderDialog();
+        const image = new File(['x'], 'box.gif');
+
+        await act(async () => {
+            fireEvent.drop(screen.getByText('Drop an image here'), {
+                dataTransfer: { files: [image] },
+            });
+        });
+
+        expect(bridge.setDroppedCover).toHaveBeenCalledWith(GAME.id, image);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Use a .png, .jpg or .webp image up to 10 MB'
+        );
+    });
+
+    it('takes one image at a time', async () => {
+        renderDialog();
+
+        await act(async () => {
+            fireEvent.drop(screen.getByText('Drop an image here'), {
+                dataTransfer: {
+                    files: [new File(['x'], 'a.png'), new File(['x'], 'b.png')],
+                },
+            });
+        });
+
+        expect(bridge.setDroppedCover).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toHaveTextContent('Drop one image');
+    });
+
+    it('removes a cover', async () => {
+        bridge.removeCover.mockResolvedValue(edited({}));
+        renderDialog({ ...GAME, coverUrl: 'gutty-cover://cover/x?v=1' });
+
+        await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+        expect(bridge.removeCover).toHaveBeenCalledWith(GAME.id);
+        expect(useLibraryStore.getState().games[0].coverUrl).toBeUndefined();
+    });
+
+    it('closes with Escape and Close', async () => {
+        renderDialog();
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(useUiStore.getState().isEditGameOpen).toBe(false);
+
+        act(() => useUiStore.setState({ isEditGameOpen: true }));
+        await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(useUiStore.getState().isEditGameOpen).toBe(false);
+    });
+});

@@ -4,11 +4,13 @@ import {
     ipcMain,
     type OpenDialogOptions,
 } from 'electron';
+import path from 'node:path';
 
 import { type Platform, PLATFORM_IDS } from '@shared/game';
 import type { ImportFileKind, ImportResult, StageResult } from '@shared/import';
 import { IpcChannels } from '@shared/ipc-channels';
 
+import { TRACK_EXTENSION } from '../library/game-files';
 import { type ImportStaging, ROM_EXTENSIONS } from '../library/import-staging';
 import type { LibraryManager } from '../library/library-manager';
 
@@ -34,8 +36,20 @@ const dialogFilters = (
     const extensions = Object.entries(ROM_EXTENSIONS)
         .filter(([, romPlatform]) => !only || romPlatform === only)
         .map(([extension]) => extension.slice(1));
+    // Picking a .cue's tracks with it lets GuttyOS read them (see staging)
+    if (!only || only === 'ps1') {
+        extensions.push(TRACK_EXTENSION.slice(1));
+    }
 
     return [{ name: 'Games', extensions }];
+};
+
+/** The game among the picked files: the one with a game extension */
+const pickGameFile = (filePaths: string[]) => {
+    const games = filePaths.filter(
+        (filePath) => path.extname(filePath).toLowerCase() in ROM_EXTENSIONS
+    );
+    return games.length === 1 ? games[0] : filePaths[0];
 };
 
 export const registerImportIpc = ({
@@ -63,7 +77,11 @@ export const registerImportIpc = ({
                 return { ok: false, reason: 'unsupported' };
             }
             const options: OpenDialogOptions = {
-                properties: ['openFile'],
+                // A disc's .cue can be picked together with its tracks
+                properties:
+                    kind === 'rom'
+                        ? ['openFile', 'multiSelections']
+                        : ['openFile'],
                 filters: dialogFilters(kind, platform),
             };
             const window = BrowserWindow.fromWebContents(event.sender);
@@ -73,7 +91,10 @@ export const registerImportIpc = ({
             if (canceled || !filePaths[0]) {
                 return { ok: false, reason: 'cancelled' };
             }
-            return staging.stage(filePaths[0], kind);
+            return staging.stage(
+                kind === 'rom' ? pickGameFile(filePaths) : filePaths[0],
+                kind
+            );
         }
     );
 

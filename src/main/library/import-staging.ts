@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { Platform } from '@shared/game';
@@ -70,6 +70,23 @@ const statFile = async (filePath: string) => {
     }
 };
 
+/**
+ * Whether GuttyOS may read a file. Picking a .cue only grants access to the
+ * .cue: in folders macOS protects (Downloads, Desktop, Documents) its tracks
+ * can't be opened, even though they show up.
+ */
+const canRead = async (filePath: string) => {
+    try {
+        await (await open(filePath, 'r')).close();
+        return true;
+    } catch (error) {
+        console.warn(
+            `Can't open ${filePath}: ${(error as NodeJS.ErrnoException).code}`
+        );
+        return false;
+    }
+};
+
 /** Every track a cue sheet lists must sit next to it and fit on a disc */
 const checkCueTracks = async (
     cuePath: string
@@ -88,6 +105,9 @@ const checkCueTracks = async (
         }
         if (stats.size > MAX_ROM_BYTES.ps1) {
             return 'too-large';
+        }
+        if (!(await canRead(track))) {
+            return 'tracks-blocked';
         }
     }
     return undefined;

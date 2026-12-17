@@ -103,6 +103,7 @@ describe('library move', () => {
             await put(oldRoot, 'roms/gba/Emerald.gba', 'emerald');
             await put(oldRoot, 'saves/gba/Emerald.sav', 'progress');
             await put(oldRoot, 'states/gba/Emerald.ss1', 'state');
+            await put(oldRoot, 'covers/gba/Emerald.png', 'cover');
             await put(oldRoot, 'library.json', '{"version":1,"games":{}}');
         });
 
@@ -127,6 +128,7 @@ describe('library move', () => {
                 ['roms/gba/Emerald.gba', 'emerald'],
                 ['saves/gba/Emerald.sav', 'progress'],
                 ['states/gba/Emerald.ss1', 'state'],
+                ['covers/gba/Emerald.png', 'cover'],
                 ['library.json', '{"version":1,"games":{}}'],
             ]) {
                 expect(await readFile(path.join(newRoot, file), 'utf8')).toBe(
@@ -138,13 +140,9 @@ describe('library move', () => {
             ).toEqual(romDate);
             // Empty platform folders included, the old library is gone
             expect(await exists(oldRoot)).toBe(false);
-            expect(progress.mock.calls).toEqual([
-                [{ done: 0, total: 4 }],
-                [{ done: 1, total: 4 }],
-                [{ done: 2, total: 4 }],
-                [{ done: 3, total: 4 }],
-                [{ done: 4, total: 4 }],
-            ]);
+            expect(progress.mock.calls).toEqual(
+                [0, 1, 2, 3, 4, 5].map((done) => [{ done, total: 5 }])
+            );
         });
 
         it('commits only after every file is copied, before deleting', async () => {

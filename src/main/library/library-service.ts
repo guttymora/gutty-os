@@ -1,12 +1,16 @@
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
+import { type EditResult, MAX_RATING } from '@shared/edit';
 import type { Game } from '@shared/game';
 import type { ImportResult } from '@shared/import';
 
+import { checkCoverFile, copyCover, removeCovers } from './covers';
 import { importGame } from './import-game';
 import type { StagedEntry } from './import-staging';
 import {
     type LibraryData,
+    type LibraryRecord,
     loadLibrary,
     saveLibrary,
     toGame,
@@ -26,6 +30,10 @@ const REPORT_LABELS: Record<keyof RescanReport, string> = {
     duplicates: 'Duplicate copies (ignored)',
 };
 
+/** The ROM's file name without its extension; saves and covers use it */
+const gameName = (record: LibraryRecord) =>
+    path.basename(record.file, path.extname(record.file));
+
 const logReport = (report: RescanReport) => {
     for (const [key, files] of Object.entries(report)) {
         if (files.length > 0) {
@@ -42,6 +50,8 @@ const logReport = (report: RescanReport) => {
  */
 export class LibraryService {
     private importing = false;
+    /** library.json writes, one at a time */
+    private saving: Promise<unknown> = Promise.resolve();
 
     private constructor(
         private readonly folders: LibraryFolders,
@@ -65,7 +75,7 @@ export class LibraryService {
             library: this.library,
         });
         if (library !== this.library) {
-            await saveLibrary(this.folders.root, library);
+            await this.save(library);
             this.library = library;
         }
         if (hasChanges(report)) {
@@ -110,19 +120,121 @@ export class LibraryService {
         const minutes = Math.round(
             Math.max(0, endedAt.getTime() - startedAt.getTime()) / 60_000
         );
-        const updated = {
-            ...record,
+        return this.updateRecord(id, (current) => ({
+            ...current,
             lastPlayedAt: endedAt.toISOString(),
-            playTimeMinutes: record.playTimeMinutes + minutes,
-        };
+            playTimeMinutes: current.playTimeMinutes + minutes,
+        }));
+    }
+
+    /** Sets a game's rating, 0 (not rated) to 5 stars */
+    async setRating(id: string, rating: unknown): Promise<EditResult> {
+        if (
+            typeof rating !== 'number' ||
+            !Number.isInteger(rating) ||
+            rating < 0 ||
+            rating > MAX_RATING
+        ) {
+            return { ok: false, reason: 'invalid-rating' };
+        }
+        return this.edit(id, async () => (record) => ({ ...record, rating }));
+    }
+
+    /** Copies an image in as the game's cover, replacing the one it had */
+    async setCover(id: string, imagePath: string): Promise<EditResult> {
+        const problem = await checkCoverFile(imagePath);
+        if (problem) {
+            return { ok: false, reason: problem };
+        }
+        return this.edit(id, async (record) => {
+            const dir = this.folders.covers[record.platform];
+            const file = await copyCover(imagePath, dir, gameName(record));
+            const { mtime } = await stat(path.join(dir, file));
+            const cover = {
+                file: `covers/${record.platform}/${file}`,
+                modifiedAt: mtime.toISOString(),
+            };
+            return (current) => ({ ...current, cover });
+        });
+    }
+
+    /** Deletes the game's cover; its pixel art cover shows again */
+    async removeCover(id: string): Promise<EditResult> {
+        return this.edit(id, async (record) => {
+            await removeCovers(
+                this.folders.covers[record.platform],
+                gameName(record)
+            );
+            return (current) => ({ ...current, cover: undefined });
+        });
+    }
+
+    /** Where a game's cover image is, for the gutty-cover:// protocol */
+    getCoverPath(id: string) {
+        const record = this.library.games[id];
+        return record?.cover && !record.missing
+            ? path.join(this.folders.root, ...record.cover.file.split('/'))
+            : undefined;
+    }
+
+    /**
+     * Runs a change to one game, unless an import is writing library.json.
+     * `prepare` does the file work, then returns the change to the record.
+     */
+    private async edit(
+        id: string,
+        prepare: (
+            record: LibraryRecord
+        ) => Promise<(record: LibraryRecord) => LibraryRecord>
+    ): Promise<EditResult> {
+        if (this.importing) {
+            return { ok: false, reason: 'busy' };
+        }
+        const record = this.library.games[id];
+        if (!record || record.missing) {
+            return { ok: false, reason: 'game-not-found' };
+        }
+        try {
+            const change = await prepare(record);
+            const game = await this.updateRecord(id, change);
+            return game
+                ? { ok: true, game }
+                : { ok: false, reason: 'game-not-found' };
+        } catch (error) {
+            console.error(`Could not edit ${record.file}:`, error);
+            return { ok: false, reason: 'failed' };
+        }
+    }
+
+    /**
+     * Changes one record and saves library.json. The change applies to the
+     * latest library, so changes that overlap don't undo each other.
+     */
+    private async updateRecord(
+        id: string,
+        change: (record: LibraryRecord) => LibraryRecord
+    ): Promise<Game | undefined> {
+        const record = this.library.games[id];
+        if (!record) {
+            return undefined;
+        }
+        const updated = change(record);
         const library = {
             ...this.library,
             games: { ...this.library.games, [id]: updated },
         };
-        await saveLibrary(this.folders.root, library);
         this.library = library;
+        await this.save(library);
 
         return toGame(id, updated);
+    }
+
+    private save(library: LibraryData) {
+        const write = this.saving.then(() =>
+            saveLibrary(this.folders.root, library)
+        );
+        this.saving = write.catch(() => undefined);
+        return write;
     }
 
     async importGame(
@@ -145,7 +257,7 @@ export class LibraryService {
                 save: save ? { path: save.path } : undefined,
             });
             if (library !== this.library) {
-                await saveLibrary(this.folders.root, library);
+                await this.save(library);
                 this.library = library;
             }
             return result;

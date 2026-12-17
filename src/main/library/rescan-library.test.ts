@@ -108,6 +108,57 @@ describe('rescanLibrary', () => {
         expect(await exists(at('saves/gba/Emerald.sav'))).toBe(false);
     });
 
+    it('picks up covers copied into covers/ by hand', async () => {
+        await put('roms/gba/Golden Sun.gba', 'golden sun');
+        await put('covers/gba/Golden Sun.webp', 'image');
+        await put('covers/gba/Unknown Game.png', 'image');
+
+        const { library } = await rescan();
+
+        expect(library.games[sha1('golden sun')].cover).toMatchObject({
+            file: 'covers/gba/Golden Sun.webp',
+        });
+        expect(toGames(library)[0].coverUrl).toMatch(/^gutty-cover:\/\//);
+    });
+
+    it('forgets a cover that was deleted by hand', async () => {
+        await put('roms/gba/Golden Sun.gba', 'golden sun');
+        await put('covers/gba/Golden Sun.png', 'image');
+        const { library } = await rescan();
+        await rm(at('covers/gba/Golden Sun.png'));
+
+        const result = await rescan(library);
+
+        expect(result.library.games[sha1('golden sun')].cover).toBeUndefined();
+    });
+
+    it('keeps the library unchanged when the covers did not change', async () => {
+        await put('roms/gba/Golden Sun.gba', 'golden sun');
+        await put('covers/gba/Golden Sun.png', 'image');
+        const { library } = await rescan();
+
+        const result = await rescan(library);
+
+        expect(result.library).toBe(library);
+    });
+
+    it('moves the cover of a renamed ROM', async () => {
+        await put('roms/gba/Emerald.gba', 'emerald');
+        await put('covers/gba/Emerald.png', 'image');
+        const { library } = await rescan();
+        await rename(
+            at('roms/gba/Emerald.gba'),
+            at('roms/gba/Pokemon Emerald.gba')
+        );
+
+        const result = await rescan(library);
+
+        expect(result.library.games[sha1('emerald')].cover).toMatchObject({
+            file: 'covers/gba/Pokemon Emerald.png',
+        });
+        expect(await exists(at('covers/gba/Emerald.png'))).toBe(false);
+    });
+
     it("leaves a renamed ROM's save in place if the new name is taken", async () => {
         await put('roms/gb/Tetris.gb', 'tetris');
         const { library } = await rescan();

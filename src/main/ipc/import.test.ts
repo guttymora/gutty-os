@@ -80,11 +80,19 @@ describe('import IPC', () => {
         await invoke(IpcChannels.IMPORT_CHOOSE_FILE, 'save');
 
         expect(electron.showOpenDialog).toHaveBeenNthCalledWith(1, {
-            properties: ['openFile'],
+            properties: ['openFile', 'multiSelections'],
             filters: [
                 {
                     name: 'Games',
-                    extensions: ['gb', 'gbc', 'gba', 'chd', 'pbp', 'cue'],
+                    extensions: [
+                        'gb',
+                        'gbc',
+                        'gba',
+                        'chd',
+                        'pbp',
+                        'cue',
+                        'bin',
+                    ],
                 },
             ],
         });
@@ -95,6 +103,31 @@ describe('import IPC', () => {
         expect(staging.stage).toHaveBeenCalledWith(
             '/Users/player/Tetris.gb',
             'save'
+        );
+    });
+
+    it('stages the .cue when it is picked with its tracks', async () => {
+        electron.fromWebContents.mockReturnValue(null);
+        electron.showOpenDialog.mockResolvedValue({
+            canceled: false,
+            filePaths: [
+                '/Users/player/Downloads/Digimon (Track 1).bin',
+                '/Users/player/Downloads/Digimon.cue',
+                '/Users/player/Downloads/Digimon (Track 2).bin',
+            ],
+        });
+
+        await invoke(IpcChannels.IMPORT_CHOOSE_FILE, 'rom', 'ps1');
+
+        expect(electron.showOpenDialog).toHaveBeenCalledWith({
+            properties: ['openFile', 'multiSelections'],
+            filters: [
+                { name: 'Games', extensions: ['chd', 'pbp', 'cue', 'bin'] },
+            ],
+        });
+        expect(staging.stage).toHaveBeenCalledWith(
+            '/Users/player/Downloads/Digimon.cue',
+            'rom'
         );
     });
 

@@ -67,7 +67,8 @@ button.hint:hover {
     background: var(--color-button-y-fill);
 }
 
-/* Keyboard keycap */
+/* Keyboard keycaps */
+.button[data-button='edit'],
 .button[data-button='options'] {
     padding: 0 var(--space-2);
     border-radius: 4px;

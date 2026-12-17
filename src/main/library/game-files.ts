@@ -47,6 +47,8 @@ export const saveFileName = (platform: Platform, name: string) =>
     `${name}${SAVE_SUFFIX[platform]}`;
 
 export const CUE_EXTENSION = '.cue';
+/** Disc tracks a cue sheet points to; never a game on their own */
+export const TRACK_EXTENSION = '.bin';
 
 const isCue = (filePath: string) =>
     path.extname(filePath).toLowerCase() === CUE_EXTENSION;

@@ -12,6 +12,8 @@ export const STAGE_ERROR_MESSAGES: Record<StageErrorReason, string> = {
     empty: 'That file is empty',
     'not-a-file': "That file can't be read",
     'missing-tracks': "The .cue lists track files that aren't next to it",
+    'tracks-blocked':
+        "macOS didn't let GuttyOS read the tracks next to this .cue. Choose the .cue and its .bin files together, or move them out of Downloads.",
 };
 
 export const IMPORT_ERROR_MESSAGES: Record<ImportErrorReason, string> = {

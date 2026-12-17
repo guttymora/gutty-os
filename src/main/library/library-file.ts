@@ -1,9 +1,12 @@
 import { readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 
+import { MAX_RATING } from '@shared/edit';
 import { type Game, type Platform, PLATFORM_IDS } from '@shared/game';
 
 import { writeJsonAtomic } from '../utils/write-json-atomic';
+
+import { getCoverUrl } from './covers';
 
 export const LIBRARY_FILE_NAME = 'library.json';
 export const LIBRARY_VERSION = 1;
@@ -25,6 +28,8 @@ export type LibraryRecord = {
     isFavorite: boolean;
     /** 0 to 5 stars */
     rating: number;
+    /** The user's cover image, relative to the library root */
+    cover?: { file: string; modifiedAt: string };
     /** The ROM file is gone (kept so its stats come back with the file) */
     missing: boolean;
 };
@@ -46,6 +51,14 @@ const isString = (value: unknown): value is string =>
 const isCount = (value: unknown): value is number =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
+const isCover = (value: unknown) => {
+    if (typeof value !== 'object' || value === null) {
+        return false;
+    }
+    const cover = value as Record<string, unknown>;
+    return isString(cover.file) && isString(cover.modifiedAt);
+};
+
 export const isLibraryRecord = (value: unknown): value is LibraryRecord => {
     if (typeof value !== 'object' || value === null) {
         return false;
@@ -63,7 +76,8 @@ export const isLibraryRecord = (value: unknown): value is LibraryRecord => {
         isCount(record.playTimeMinutes) &&
         typeof record.isFavorite === 'boolean' &&
         isCount(record.rating) &&
-        (record.rating as number) <= 5 &&
+        (record.rating as number) <= MAX_RATING &&
+        (record.cover === undefined || isCover(record.cover)) &&
         typeof record.missing === 'boolean'
     );
 };
@@ -137,6 +151,9 @@ export const toGame = (id: string, record: LibraryRecord): Game => ({
     id,
     title: record.title,
     platform: record.platform,
+    coverUrl: record.cover
+        ? getCoverUrl(id, record.cover.modifiedAt)
+        : undefined,
     rating: record.rating,
     playTimeMinutes: record.playTimeMinutes,
     isFavorite: record.isFavorite,
