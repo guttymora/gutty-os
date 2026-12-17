@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+    chmod,
     mkdir,
     mkdtemp,
     readFile,
@@ -260,6 +261,65 @@ describe('LibraryService', () => {
             expect(reopened.getGames()[0].coverUrl).toBe(
                 service.getGames()[0].coverUrl
             );
+        });
+
+        it('refuses edits while a game is being added', async () => {
+            const other = path.join(sandbox, 'Downloads', 'Zelda.gb');
+            await writeFile(other, 'zelda');
+
+            const importing = service.importGame({
+                path: other,
+                kind: 'rom',
+                platform: 'gb',
+            });
+            const result = await service.setRating(id, 3);
+            await importing;
+
+            expect(result).toEqual({ ok: false, reason: 'busy' });
+        });
+
+        it('keeps a play that ends while another game is added', async () => {
+            const other = path.join(sandbox, 'Downloads', 'Zelda.gb');
+            await writeFile(other, 'zelda');
+
+            const importing = service.importGame({
+                path: other,
+                kind: 'rom',
+                platform: 'gb',
+            });
+            await service.recordPlay(
+                id,
+                new Date('2026-12-17T10:00:00.000Z'),
+                new Date('2026-12-17T10:30:00.000Z')
+            );
+            await importing;
+
+            expect((await saved()).playTimeMinutes).toBe(30);
+            expect(service.getGames()).toHaveLength(2);
+            const reopened = await LibraryService.open(folders);
+            expect(
+                reopened.getGames().find((game) => game.id === id)
+                    ?.playTimeMinutes
+            ).toBe(30);
+        });
+
+        it('does not record a play for a game that is not in the library', async () => {
+            expect(
+                await service.recordPlay('nope', new Date(), new Date())
+            ).toBeUndefined();
+        });
+
+        it('reports a change that could not be saved', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            await chmod(folders.root, 0o500);
+
+            const result = await service.setRating(id, 3);
+            await chmod(folders.root, 0o700);
+
+            expect(result).toEqual({ ok: false, reason: 'failed' });
+            // The next change still saves
+            expect(await service.setRating(id, 4)).toMatchObject({ ok: true });
+            expect((await saved()).rating).toBe(4);
         });
 
         it('keeps every change when edits overlap', async () => {

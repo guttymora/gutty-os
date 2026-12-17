@@ -11,7 +11,7 @@ type Handler = (event: unknown, ...args: unknown[]) => unknown;
 const electron = vi.hoisted(() => ({
     handlers: new Map<string, Handler>(),
     showOpenDialog: vi.fn(),
-    window: {},
+    window: {} as object | null,
 }));
 
 vi.mock('electron', () => ({
@@ -68,6 +68,21 @@ describe('edit IPC', () => {
             'abc',
             '/Users/player/box.png'
         );
+    });
+
+    it('opens the dialog without a window', async () => {
+        electron.window = null;
+        electron.showOpenDialog.mockResolvedValue({
+            canceled: true,
+            filePaths: [],
+        });
+
+        await invoke(IpcChannels.GAME_CHOOSE_COVER, 'abc');
+
+        expect(electron.showOpenDialog).toHaveBeenCalledWith(
+            expect.objectContaining({ title: 'Choose a cover image' })
+        );
+        electron.window = {};
     });
 
     it('reports a cancelled dialog', async () => {

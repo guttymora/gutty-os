@@ -75,8 +75,8 @@ export class LibraryService {
             library: this.library,
         });
         if (library !== this.library) {
-            await this.save(library);
             this.library = library;
+            await this.save();
         }
         if (hasChanges(report)) {
             logReport(report);
@@ -196,10 +196,7 @@ export class LibraryService {
         }
         try {
             const change = await prepare(record);
-            const game = await this.updateRecord(id, change);
-            return game
-                ? { ok: true, game }
-                : { ok: false, reason: 'game-not-found' };
+            return { ok: true, game: await this.updateRecord(id, change) };
         } catch (error) {
             console.error(`Could not edit ${record.file}:`, error);
             return { ok: false, reason: 'failed' };
@@ -207,31 +204,32 @@ export class LibraryService {
     }
 
     /**
-     * Changes one record and saves library.json. The change applies to the
-     * latest library, so changes that overlap don't undo each other.
+     * Changes a game that is in the library (records are never removed) and
+     * saves library.json. The change applies to the latest library, so
+     * changes that overlap don't undo each other.
      */
     private async updateRecord(
         id: string,
         change: (record: LibraryRecord) => LibraryRecord
-    ): Promise<Game | undefined> {
-        const record = this.library.games[id];
-        if (!record) {
-            return undefined;
-        }
-        const updated = change(record);
+    ): Promise<Game> {
+        const updated = change(this.library.games[id]);
         const library = {
             ...this.library,
             games: { ...this.library.games, [id]: updated },
         };
         this.library = library;
-        await this.save(library);
+        await this.save();
 
         return toGame(id, updated);
     }
 
-    private save(library: LibraryData) {
+    /**
+     * Writes library.json, one write at a time. Each write takes the library
+     * as it is by then, so it never puts back an older version.
+     */
+    private save() {
         const write = this.saving.then(() =>
-            saveLibrary(this.folders.root, library)
+            saveLibrary(this.folders.root, this.library)
         );
         this.saving = write.catch(() => undefined);
         return write;
@@ -250,15 +248,26 @@ export class LibraryService {
 
         this.importing = true;
         try {
+            const before = this.library;
             const { library, result } = await importGame({
                 folders: this.folders,
-                library: this.library,
+                library: before,
                 rom: { path: rom.path, platform: rom.platform },
                 save: save ? { path: save.path } : undefined,
             });
-            if (library !== this.library) {
-                await this.save(library);
-                this.library = library;
+            // Only the imported game: a play that ended meanwhile is kept
+            const imported = Object.entries(library.games).filter(
+                ([id, record]) => before.games[id] !== record
+            );
+            if (imported.length > 0) {
+                this.library = {
+                    ...this.library,
+                    games: {
+                        ...this.library.games,
+                        ...Object.fromEntries(imported),
+                    },
+                };
+                await this.save();
             }
             return result;
         } catch (error) {

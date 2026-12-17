@@ -119,6 +119,27 @@ describe('covers', () => {
         ]);
     });
 
+    it('keeps the old cover and no temp file when the copy fails', async () => {
+        // A folder where the new cover should go makes the rename fail
+        await mkdir(path.join(covers, 'Golden Sun.png', 'inside'), {
+            recursive: true,
+        });
+
+        await expect(
+            copyCover(await file('box.png', PNG), covers, 'Golden Sun')
+        ).rejects.toThrow();
+        expect(await readdir(covers)).toEqual(['Golden Sun.png']);
+    });
+
+    it('copes with a covers folder that is gone', async () => {
+        await expect(
+            removeCovers(path.join(dir, 'gone'), 'Golden Sun')
+        ).resolves.toBeUndefined();
+        await expect(
+            listCovers(await file('not-a-folder', 'x'))
+        ).rejects.toThrow();
+    });
+
     it("removes a game's covers only", async () => {
         await writeFile(path.join(covers, 'Golden Sun.png'), PNG);
         await writeFile(path.join(covers, 'Golden Sun.webp'), WEBP);
@@ -158,6 +179,12 @@ describe('covers', () => {
                 { dir: covers, name: 'Tetris DX' }
             )
         ).toEqual([path.join(covers, 'Tetris.png')]);
+        expect(
+            await moveCovers(
+                { dir: covers, name: 'Tetris' },
+                { dir: covers, name: 'Tetris' }
+            )
+        ).toEqual([]);
         expect((await readdir(covers)).sort()).toEqual([
             'Pokemon Emerald.png',
             'Tetris DX.jpg',

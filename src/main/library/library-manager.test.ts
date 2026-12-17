@@ -204,6 +204,28 @@ describe('LibraryManager', () => {
         expect(imported).toEqual({ status: 'error', reason: 'busy' });
     });
 
+    it('edits a game and finds its cover', async () => {
+        await addRomByHand();
+        const [game] = manager.getGames();
+        const image = path.join(sandbox, 'box.png');
+        await writeFile(
+            image,
+            Buffer.from([
+                0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+            ])
+        );
+
+        expect(await manager.setRating(game.id, 4)).toMatchObject({ ok: true });
+        expect(await manager.setCover(game.id, image)).toMatchObject({
+            ok: true,
+        });
+        expect(manager.getCoverPath(game.id)).toBe(
+            path.join(home, 'gutty-os/covers/gba/Golden Sun.png')
+        );
+        expect(await manager.removeCover(game.id)).toMatchObject({ ok: true });
+        expect(manager.getCoverPath(game.id)).toBeUndefined();
+    });
+
     it('does not edit a game while the library is moving', async () => {
         await addRomByHand();
         const [game] = manager.getGames();

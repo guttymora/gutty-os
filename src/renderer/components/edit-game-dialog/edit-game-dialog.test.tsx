@@ -153,6 +153,30 @@ describe('EditGameDialog', () => {
         );
     });
 
+    it('highlights the drop area while an image is dragged over it', () => {
+        renderDialog();
+        const zone = screen.getByText('Drop an image here')
+            .parentElement as HTMLElement;
+
+        fireEvent.dragOver(zone);
+        expect(zone).toHaveAttribute('data-drag-over', 'true');
+
+        fireEvent.dragLeave(zone);
+        expect(zone).toHaveAttribute('data-drag-over', 'false');
+    });
+
+    it('explains a change that failed to reach the library', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        bridge.chooseCover.mockRejectedValue(new Error('IPC gone'));
+        renderDialog();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Choose…' }));
+
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            "Couldn't save the change"
+        );
+    });
+
     it('takes one image at a time', async () => {
         renderDialog();
 

@@ -159,6 +159,21 @@ describe('rescanLibrary', () => {
         expect(await exists(at('covers/gba/Emerald.png'))).toBe(false);
     });
 
+    it("leaves a renamed ROM's cover in place if the new name has one", async () => {
+        await put('roms/gb/Tetris.gb', 'tetris');
+        await put('covers/gb/Tetris.png', 'mine');
+        const { library } = await rescan();
+        await put('covers/gb/Tetris DX.png', 'someone else');
+        await rename(at('roms/gb/Tetris.gb'), at('roms/gb/Tetris DX.gb'));
+
+        const { report } = await rescan(library);
+
+        expect(report.saveConflicts).toEqual(['covers/gb/Tetris.png']);
+        expect(await readFile(at('covers/gb/Tetris DX.png'), 'utf8')).toBe(
+            'someone else'
+        );
+    });
+
     it("leaves a renamed ROM's save in place if the new name is taken", async () => {
         await put('roms/gb/Tetris.gb', 'tetris');
         const { library } = await rescan();
