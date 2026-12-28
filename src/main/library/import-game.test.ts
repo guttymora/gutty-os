@@ -160,6 +160,155 @@ describe('importGame', () => {
         ]);
     });
 
+    it('uses the given name for the title, not for the files', async () => {
+        const { library } = await importGame({
+            folders,
+            library: createEmptyLibrary(),
+            rom: {
+                path: await sourceFile('zelda.gb', 'zelda'),
+                platform: 'gb',
+            },
+            title: "Link's Awakening: DX?",
+        });
+
+        expect(library.games[sha1('zelda')]).toMatchObject({
+            title: "Link's Awakening: DX?",
+            file: 'roms/gb/zelda.gb',
+        });
+    });
+
+    describe('with a deleted game', () => {
+        const deleted: LibraryData = {
+            version: 1,
+            games: {
+                [sha1('tetris')]: {
+                    platform: 'gb',
+                    file: 'roms/gb/Tetris.gb',
+                    title: 'My Tetris',
+                    addedAt: '2026-01-01T00:00:00.000Z',
+                    size: 6,
+                    modifiedAt: '2026-01-01T00:00:00.000Z',
+                    playTimeMinutes: 30,
+                    isFavorite: false,
+                    rating: 4,
+                    cover: {
+                        file: 'covers/gb/Tetris.png',
+                        modifiedAt: '2026-01-01T00:00:00.000Z',
+                    },
+                    missing: true,
+                },
+            },
+        };
+
+        it('never gives its file name to a new game', async () => {
+            const { library } = await importGame({
+                folders,
+                library: deleted,
+                rom: {
+                    path: await sourceFile('tetris.gb', 'another tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[sha1('another tetris')].file).toBe(
+                'roms/gb/tetris (2).gb'
+            );
+        });
+
+        it('brings it back with its title, or with a new one', async () => {
+            const add = async (title?: string) => {
+                const { library } = await importGame({
+                    folders,
+                    library: deleted,
+                    rom: {
+                        path: await sourceFile('t.gb', 'tetris'),
+                        platform: 'gb',
+                    },
+                    title,
+                });
+                return library.games[sha1('tetris')];
+            };
+
+            expect(await add('')).toMatchObject({
+                title: 'My Tetris',
+                file: 'roms/gb/Tetris.gb',
+                rating: 4,
+                cover: { file: 'covers/gb/Tetris.png' },
+                missing: false,
+            });
+            expect((await add('Tetris!')).title).toBe('Tetris!');
+        });
+
+        it('never overwrites a file copied to its old path by hand', async () => {
+            const taken = path.join(folders.roms.gb, 'Tetris.gb');
+            await writeFile(taken, 'not in library.json yet');
+
+            const { library } = await importGame({
+                folders,
+                library: deleted,
+                rom: {
+                    path: await sourceFile('Tetris.gb', 'tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[sha1('tetris')].file).toBe(
+                'roms/gb/Tetris (2).gb'
+            );
+            expect(await readFile(taken, 'utf8')).toBe(
+                'not in library.json yet'
+            );
+        });
+
+        it('keeps its name when its own file is already back', async () => {
+            await writeFile(path.join(folders.roms.gb, 'Tetris.gb'), 'tetris');
+
+            const { library } = await importGame({
+                folders,
+                library: deleted,
+                rom: {
+                    path: await sourceFile('Tetris.gb', 'tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[sha1('tetris')].file).toBe(
+                'roms/gb/Tetris.gb'
+            );
+        });
+
+        it('never overwrites a game that took its file name', async () => {
+            await writeFile(path.join(folders.roms.gb, 'Tetris.gb'), 'taken');
+            const [id] = Object.keys(deleted.games);
+            const { library } = await importGame({
+                folders,
+                library: {
+                    ...deleted,
+                    games: {
+                        ...deleted.games,
+                        [sha1('taken')]: {
+                            ...deleted.games[id],
+                            missing: false,
+                        },
+                    },
+                },
+                rom: {
+                    path: await sourceFile('Tetris.gb', 'tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[id]).toMatchObject({
+                file: 'roms/gb/Tetris (2).gb',
+                playTimeMinutes: 30,
+            });
+            expect(library.games[id].cover).toBeUndefined();
+            expect(
+                await readFile(path.join(folders.roms.gb, 'Tetris.gb'), 'utf8')
+            ).toBe('taken');
+        });
+    });
+
     it('never overwrites an existing save in the library', async () => {
         await writeFile(path.join(folders.saves.gb, 'Tetris.sav'), 'old save');
         const romPath = await sourceFile('Tetris.gb', 'tetris');
@@ -420,6 +569,34 @@ describe('importGame', () => {
             expect(await readdir(folders.roms.ps1)).toContain(
                 'Vagrant Story (2) (Track 1).bin'
             );
+        });
+
+        it('repairs a disc that lost its cue sheet or a track', async () => {
+            const first = await importGame({
+                folders,
+                library: createEmptyLibrary(),
+                rom: { path: await sourceDisc(), platform: 'ps1' },
+            });
+            const [[id, record]] = Object.entries(first.library.games);
+            await rm(
+                path.join(folders.roms.ps1, 'Vagrant Story (Track 2).bin')
+            );
+
+            const { library } = await importGame({
+                folders,
+                library: {
+                    version: 1,
+                    games: { [id]: { ...record, missing: true } },
+                },
+                rom: { path: await sourceDisc(), platform: 'ps1' },
+            });
+
+            expect(library.games[id].file).toBe('roms/ps1/Vagrant Story.cue');
+            expect((await readdir(folders.roms.ps1)).sort()).toEqual([
+                'Vagrant Story (Track 1).bin',
+                'Vagrant Story (Track 2).bin',
+                'Vagrant Story.cue',
+            ]);
         });
 
         it('leaves every original in place when a track copy fails', async () => {

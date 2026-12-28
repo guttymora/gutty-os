@@ -164,4 +164,29 @@ describe('import IPC', () => {
 
         expect(staging.release).not.toHaveBeenCalled();
     });
+
+    it('passes the typed name on, trimmed', async () => {
+        staging.get.mockReturnValue({ path: '/rom.gb', kind: 'rom' });
+        library.importGame.mockResolvedValue({ status: 'added' });
+
+        await invoke(IpcChannels.IMPORT_GAME, {
+            romToken: 'rom',
+            title: '  Tetris DX ',
+        });
+
+        expect(library.importGame).toHaveBeenCalledWith(
+            { path: '/rom.gb', kind: 'rom' },
+            undefined,
+            'Tetris DX'
+        );
+    });
+
+    it.each([42, 'x'.repeat(101)])('refuses the name %s', async (title) => {
+        staging.get.mockReturnValue({ path: '/rom.gb', kind: 'rom' });
+
+        expect(
+            await invoke(IpcChannels.IMPORT_GAME, { romToken: 'rom', title })
+        ).toEqual({ status: 'error', reason: 'invalid-title' });
+        expect(library.importGame).not.toHaveBeenCalled();
+    });
 });

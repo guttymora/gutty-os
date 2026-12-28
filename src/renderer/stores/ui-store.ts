@@ -13,6 +13,12 @@ type UiState = {
     isEditGameOpen: boolean;
     openEditGame: () => void;
     closeEditGame: () => void;
+    /** Confirms a deletion, in place of "Edit game" */
+    isDeleteGameOpen: boolean;
+    openDeleteGame: () => void;
+    /** Goes back to "Edit game" */
+    cancelDeleteGame: () => void;
+    closeDeleteGame: () => void;
 };
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -28,4 +34,10 @@ export const useUiStore = create<UiState>()((set) => ({
     isEditGameOpen: false,
     openEditGame: () => set({ isEditGameOpen: true }),
     closeEditGame: () => set({ isEditGameOpen: false }),
+    isDeleteGameOpen: false,
+    openDeleteGame: () =>
+        set({ isEditGameOpen: false, isDeleteGameOpen: true }),
+    cancelDeleteGame: () =>
+        set({ isEditGameOpen: true, isDeleteGameOpen: false }),
+    closeDeleteGame: () => set({ isDeleteGameOpen: false }),
 }));

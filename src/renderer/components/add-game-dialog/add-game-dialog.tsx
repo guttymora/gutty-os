@@ -1,7 +1,8 @@
-import { type DragEvent, useState } from 'react';
+import { type DragEvent, type KeyboardEvent, useId, useState } from 'react';
 
 import { getExtensions, PLATFORMS } from '@data/platforms';
 import { useKeyPress } from '@hooks/use-key-press';
+import { MAX_TITLE_LENGTH } from '@shared/edit';
 import type { Game, Platform } from '@shared/game';
 import type { ImportFileKind, StagedFile, StageResult } from '@shared/import';
 import { useLibraryStore } from '@stores/library-store';
@@ -71,6 +72,9 @@ const FileSlot = ({
 
 const CLOSE_KEYS = ['Escape'];
 
+/** "Tetris.gb" -> "Tetris", the name a game gets by default */
+const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]+$/, '');
+
 type AddGameDialogProps = {
     /** Limits the ROM file dialog to one platform */
     platform?: Platform;
@@ -92,12 +96,14 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
     const closeAddGame = useUiStore((state) => state.closeAddGame);
     const [rom, setRom] = useState<StagedFile>();
     const [save, setSave] = useState<StagedFile>();
+    const [title, setTitle] = useState('');
+    const titleInputId = useId();
     const [message, setMessage] = useState<Message>();
     const [isDragOver, setIsDragOver] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
 
     // Registered while the dialog is open, removed when it closes
-    useKeyPress(CLOSE_KEYS, closeAddGame);
+    useKeyPress(CLOSE_KEYS, closeAddGame, { allowWhileTyping: true });
 
     // PlayStation games keep their saves on memory cards, not .sav files
     const takesSaveFile = rom?.platform
@@ -113,8 +119,14 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
         }
     };
 
+    // A typed name belongs to the ROM it was typed for
+    const chooseRom = (file?: StagedFile) => {
+        setRom(file);
+        setTitle('');
+    };
+
     const applyStagedRom = (result: StagedResult, keepSave: boolean) => {
-        setRom(result.file);
+        chooseRom(result.file);
         // Pick up the save found next to the ROM, unless one was given
         if (!keepSave && result.suggestedSave) {
             setSave(result.suggestedSave);
@@ -180,15 +192,15 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
     };
 
     const importGame = async () => {
-        // The button is disabled without a ROM or while importing
-        if (!rom) {
+        if (!rom || isImporting) {
             return;
         }
         setIsImporting(true);
         setMessage(undefined);
         const result = await window.bridgeAPI.importGame(
             rom.token,
-            takesSaveFile ? save?.token : undefined
+            takesSaveFile ? save?.token : undefined,
+            title
         );
         setIsImporting(false);
 
@@ -200,7 +212,7 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
             return;
         }
 
-        setRom(undefined);
+        chooseRom(undefined);
         setSave(undefined);
         if (result.status === 'duplicate') {
             setMessage({
@@ -226,6 +238,14 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
                 ),
             ].join('. '),
         });
+    };
+
+    // The name field handles its own Enter; shortcuts ignore typed keys
+    const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void importGame();
+        }
     };
 
     return (
@@ -262,7 +282,7 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
                     placeholder={getExtensions(platform ?? 'all')}
                     file={rom}
                     onChoose={() => choose('rom')}
-                    onClear={() => setRom(undefined)}
+                    onClear={() => chooseRom(undefined)}
                 />
                 {takesSaveFile && (
                     <FileSlot
@@ -272,6 +292,29 @@ export const AddGameDialog = ({ platform, onAdded }: AddGameDialogProps) => {
                         onChoose={() => choose('save')}
                         onClear={() => setSave(undefined)}
                     />
+                )}
+
+                {rom && (
+                    <div className={styles.nameField}>
+                        <label
+                            htmlFor={titleInputId}
+                            className={styles.slotLabel}
+                        >
+                            Name (optional)
+                        </label>
+                        <input
+                            id={titleInputId}
+                            className={styles.name}
+                            type="text"
+                            placeholder={withoutExtension(rom.name)}
+                            maxLength={MAX_TITLE_LENGTH}
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={title}
+                            onChange={(event) => setTitle(event.target.value)}
+                            onKeyDown={handleTitleKeyDown}
+                        />
+                    </div>
                 )}
 
                 <button

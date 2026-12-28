@@ -104,7 +104,7 @@ export const listCovers = async (dir: string) => {
 };
 
 /** Every cover file a game has (normally one) */
-const coversOf = async (dir: string, gameName: string) =>
+export const coversOf = async (dir: string, gameName: string) =>
     (await readdir(dir).catch(() => [] as string[])).filter(
         (name) =>
             isCoverExtension(path.extname(name)) &&

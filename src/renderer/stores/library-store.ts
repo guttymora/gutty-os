@@ -13,6 +13,7 @@ type LibraryState = {
     addGame: (game: Game) => void;
     /** Replaces a game with its edited version, keeping its place */
     updateGame: (game: Game) => void;
+    removeGame: (id: string) => void;
     /** The game being played, set from the launch until the emulator quits */
     playingId?: string;
     launchGame: (id: string) => Promise<LaunchResult>;
@@ -43,6 +44,8 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
                 current.id === game.id ? game : current
             ),
         })),
+    removeGame: (id) =>
+        set(({ games }) => ({ games: games.filter((game) => game.id !== id) })),
     launchGame: async (id) => {
         if (get().playingId) {
             return { ok: false, reason: 'already-playing' };

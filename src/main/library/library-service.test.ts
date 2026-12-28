@@ -3,7 +3,9 @@ import {
     chmod,
     mkdir,
     mkdtemp,
+    readdir,
     readFile,
+    rename,
     rm,
     stat,
     writeFile,
@@ -13,6 +15,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as covers from './covers';
 import { ensureLibraryFolders, type LibraryFolders } from './library-folders';
 import { LibraryService } from './library-service';
 
@@ -333,6 +336,317 @@ describe('LibraryService', () => {
                 rating: 3,
                 cover: { file: 'covers/gb/Tetris.png' },
             });
+        });
+
+        it('renames a game without touching its files', async () => {
+            expect(await service.setTitle(id, '  Tétris: DX  ')).toMatchObject({
+                ok: true,
+                game: { title: 'Tétris: DX' },
+            });
+            expect(await saved()).toMatchObject({
+                title: 'Tétris: DX',
+                file: 'roms/gb/Tetris.gb',
+            });
+
+            // Also after a rescan finds the file under another name
+            vi.spyOn(console, 'info').mockImplementation(() => undefined);
+            await rename(
+                path.join(folders.roms.gb, 'Tetris.gb'),
+                path.join(folders.roms.gb, 'tetris-usa.gb')
+            );
+            const reopened = await LibraryService.open(folders);
+            expect(reopened.getGames()[0].title).toBe('Tétris: DX');
+
+            expect(await reopened.setTitle(id, '   ')).toMatchObject({
+                ok: true,
+                game: { title: 'tetris-usa' },
+            });
+        });
+
+        it.each([undefined, 7, 'x'.repeat(101)])(
+            'refuses the name %s',
+            async (title) => {
+                expect(await service.setTitle(id, title)).toEqual({
+                    ok: false,
+                    reason: 'invalid-title',
+                });
+            }
+        );
+
+        it('accepts a name of 100 characters', async () => {
+            expect(await service.setTitle(id, 'x'.repeat(100))).toMatchObject({
+                ok: true,
+            });
+        });
+    });
+
+    describe('deleting a game', () => {
+        let service: LibraryService;
+        let trashed: string[];
+
+        const exists = (filePath: string) =>
+            stat(filePath).then(
+                () => true,
+                () => false
+            );
+        /** Stands in for the macOS Trash */
+        const trash = async (filePath: string) => {
+            await rm(filePath);
+            trashed.push(path.relative(folders.root, filePath));
+        };
+        const add = async (filePath: string, platform: 'gb' | 'ps1' = 'gb') => {
+            const result = await service.importGame({
+                path: filePath,
+                kind: 'rom',
+                platform,
+            });
+            if (result.status !== 'added') {
+                throw new Error('expected the game to be added');
+            }
+            return result.game.id;
+        };
+        const addDisc = async () => {
+            const downloads = path.join(sandbox, 'Downloads');
+            await writeFile(path.join(downloads, 'a.bin'), 'data');
+            await writeFile(path.join(downloads, 'b.bin'), 'audio');
+            await writeFile(
+                path.join(downloads, 'Disc.cue'),
+                'FILE "a.bin" BINARY\nFILE "b.bin" BINARY\n'
+            );
+            return add(path.join(downloads, 'Disc.cue'), 'ps1');
+        };
+        const savedGames = async () =>
+            JSON.parse(
+                await readFile(path.join(folders.root, 'library.json'), 'utf8')
+            ).games;
+
+        beforeEach(async () => {
+            service = await LibraryService.open(folders);
+            trashed = [];
+        });
+
+        const addTetrisWithData = async () => {
+            const id = await add(romPath);
+            await service.setRating(id, 4);
+            await service.setTitle(id, 'My Tetris');
+            await writeFile(path.join(folders.saves.gb, 'Tetris.sav'), 's');
+            await writeFile(path.join(folders.states.gb, 'Tetris.ss1'), 's');
+            await writeFile(path.join(folders.covers.gb, 'Tetris.png'), 'c');
+            // Another game's save must never be touched
+            await writeFile(path.join(folders.saves.gb, 'Tetris 2.sav'), 's');
+            return id;
+        };
+
+        it('trashes only the ROM and gets everything back when re-added', async () => {
+            const id = await addTetrisWithData();
+
+            expect(await service.deleteGame(id, false, trash)).toEqual({
+                ok: true,
+                incomplete: false,
+            });
+
+            expect(trashed).toEqual(['roms/gb/Tetris.gb']);
+            expect(service.getGames()).toEqual([]);
+            expect(service.getPlayFiles(id)).toBeUndefined();
+            expect((await LibraryService.open(folders)).getGames()).toEqual([]);
+
+            await writeFile(romPath, 'tetris');
+            await add(romPath);
+            expect(service.getGames()).toMatchObject([
+                { id, title: 'My Tetris', rating: 4 },
+            ]);
+            expect(
+                await exists(path.join(folders.saves.gb, 'Tetris.sav'))
+            ).toBe(true);
+        });
+
+        it('trashes its save, states and cover and forgets it when asked', async () => {
+            const id = await addTetrisWithData();
+
+            await service.deleteGame(id, true, trash);
+
+            expect(trashed).toEqual([
+                'roms/gb/Tetris.gb',
+                'saves/gb/Tetris.sav',
+                'states/gb/Tetris.ss1',
+                'covers/gb/Tetris.png',
+            ]);
+            expect(await savedGames()).toEqual({});
+            expect(
+                await exists(path.join(folders.saves.gb, 'Tetris 2.sav'))
+            ).toBe(true);
+        });
+
+        it('trashes a cue sheet with all its tracks', async () => {
+            const id = await addDisc();
+
+            await service.deleteGame(id, false, trash);
+
+            expect(trashed).toEqual([
+                'roms/ps1/Disc.cue',
+                'roms/ps1/Disc (Track 1).bin',
+                'roms/ps1/Disc (Track 2).bin',
+            ]);
+        });
+
+        it('still deletes a cue sheet that broke', async () => {
+            const id = await addDisc();
+            await writeFile(path.join(folders.roms.ps1, 'Disc.cue'), 'broken');
+
+            expect(await service.deleteGame(id, false, trash)).toMatchObject({
+                ok: true,
+            });
+            expect(trashed).toEqual(['roms/ps1/Disc.cue']);
+        });
+
+        it('changes nothing when the Trash refuses the ROM', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const id = await addTetrisWithData();
+
+            expect(
+                await service.deleteGame(id, true, async () => {
+                    throw new Error('no Trash here');
+                })
+            ).toEqual({ ok: false, reason: 'failed' });
+
+            expect(service.getGames()).toHaveLength(1);
+            expect((await savedGames())[id].missing).toBe(false);
+            expect(await exists(path.join(folders.roms.gb, 'Tetris.gb'))).toBe(
+                true
+            );
+        });
+
+        it('says when a track stayed behind', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const id = await addDisc();
+
+            expect(
+                await service.deleteGame(id, false, async (filePath) => {
+                    if (filePath.endsWith('(Track 2).bin')) {
+                        throw new Error('locked');
+                    }
+                    await trash(filePath);
+                })
+            ).toEqual({ ok: true, incomplete: true });
+            expect(service.getGames()).toEqual([]);
+        });
+
+        it('says when library.json could not be saved', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const id = await add(romPath);
+            await chmod(folders.root, 0o500);
+
+            const result = await service.deleteGame(id, false, trash);
+            await chmod(folders.root, 0o700);
+
+            expect(result).toEqual({ ok: true, incomplete: true });
+            expect(service.getGames()).toEqual([]);
+        });
+
+        it('deletes a game whose file is already gone', async () => {
+            const id = await add(romPath);
+            await rm(path.join(folders.roms.gb, 'Tetris.gb'));
+
+            expect(await service.deleteGame(id, false, trash)).toEqual({
+                ok: true,
+                incomplete: false,
+            });
+            expect(trashed).toEqual([]);
+        });
+
+        it('refuses an unknown or already deleted game', async () => {
+            const id = await add(romPath);
+            await service.deleteGame(id, false, trash);
+
+            for (const gone of [id, 'nope']) {
+                expect(await service.deleteGame(gone, false, trash)).toEqual({
+                    ok: false,
+                    reason: 'game-not-found',
+                });
+            }
+        });
+
+        it('runs alone: no import, edit or second deletion meanwhile', async () => {
+            const id = await add(romPath);
+            await writeFile(romPath, 'tetris');
+
+            const deleting = service.deleteGame(id, false, trash);
+            const busy = { ok: false, reason: 'busy' };
+            expect(service.isDeleting).toBe(true);
+            expect(await service.setTitle(id, 'x')).toEqual(busy);
+            expect(await service.deleteGame(id, false, trash)).toEqual(busy);
+            expect(
+                await service.importGame({
+                    path: romPath,
+                    kind: 'rom',
+                    platform: 'gb',
+                })
+            ).toEqual({ status: 'error', reason: 'busy' });
+            await deleting;
+
+            const importing = service.importGame({
+                path: romPath,
+                kind: 'rom',
+                platform: 'gb',
+            });
+            expect(await service.deleteGame(id, false, trash)).toEqual(busy);
+            await importing;
+        });
+
+        it('waits for a cover still being copied, and trashes it too', async () => {
+            const id = await add(romPath);
+            const imagePath = path.join(sandbox, 'Downloads', 'box.png');
+            await writeFile(
+                imagePath,
+                Buffer.from([
+                    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+                ])
+            );
+            const originalCopy = covers.copyCover;
+            let deleting: Promise<unknown> | undefined;
+            vi.spyOn(covers, 'copyCover').mockImplementation(
+                async (...args) => {
+                    // The user confirms while the copy is under way
+                    await new Promise(setImmediate);
+                    deleting = service.deleteGame(id, true, trash);
+                    return originalCopy(...args);
+                }
+            );
+
+            expect(await service.setCover(id, imagePath)).toMatchObject({
+                ok: true,
+            });
+            expect(await deleting).toEqual({ ok: true, incomplete: false });
+
+            expect(trashed).toContain('covers/gb/Tetris.png');
+            expect(await readdir(folders.covers.gb)).toEqual([]);
+            expect(await savedGames()).toEqual({});
+        });
+
+        it('leaves a track that another disc uses', async () => {
+            vi.spyOn(console, 'info').mockImplementation(() => undefined);
+            const dir = folders.roms.ps1;
+            await writeFile(path.join(dir, 'one.bin'), 'one');
+            await writeFile(path.join(dir, 'two.bin'), 'two');
+            await writeFile(path.join(dir, 'silence.bin'), 'silence');
+            for (const [disc, shared] of [
+                ['one', 'silence.bin'],
+                ['two', 'Silence.bin'],
+            ]) {
+                await writeFile(
+                    path.join(dir, `${disc}.cue`),
+                    `FILE "${disc}.bin" BINARY\nFILE "${shared}" BINARY\n`
+                );
+            }
+            await writeFile(path.join(dir, 'broken.cue'), 'nothing');
+            await mkdir(path.join(dir, 'folder.cue'));
+            const id = createHash('sha1').update('one').digest('hex');
+            vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            service = await LibraryService.open(folders);
+
+            await service.deleteGame(id, false, trash);
+
+            expect(trashed).toEqual(['roms/ps1/one.cue', 'roms/ps1/one.bin']);
         });
     });
 });

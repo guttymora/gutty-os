@@ -31,6 +31,8 @@ type ImportGameInput = {
     library: LibraryData;
     rom: { path: string; platform: Platform };
     save?: { path: string };
+    /** The name to show; the file's name when empty */
+    title?: string;
     now?: Date;
 };
 
@@ -93,18 +95,48 @@ const planGameFiles = async (
     ];
 };
 
+/** Whether writing a planned file would lose nothing: no file, or the same */
+const isSafeToWrite = async ({ source, destination, contents }: GameFile) => {
+    if (!(await exists(destination))) {
+        return true;
+    }
+    return contents === undefined
+        ? (await hashFile(destination)) === (await hashFile(source))
+        : (await readFile(destination, 'utf8')) === contents;
+};
+
+/** Lowercase, since macOS file names ignore case */
+const fileBaseName = (file: string) =>
+    path.basename(file, path.extname(file)).toLowerCase();
+
+/** File names (without extension) of a platform's games */
+const getUsedNames = (
+    games: LibraryRecord[],
+    platform: Platform
+): ReadonlySet<string> =>
+    new Set(
+        games
+            .filter((game) => game.platform === platform)
+            .map((game) => fileBaseName(game.file))
+    );
+
 /**
- * Picks a name not used by the game's files or save on that platform:
- * "Tetris", then "Tetris (2)", "Tetris (3)"...
+ * Picks a name not used by another game or by files already on that
+ * platform: "Tetris", then "Tetris (2)", "Tetris (3)"... The names of deleted
+ * games stay theirs, so a new game never gets their save, states or cover.
  */
 const findFreeName = async (
     folders: LibraryFolders,
     platform: Platform,
-    romPath: string
+    romPath: string,
+    usedNames: ReadonlySet<string>
 ) => {
     const baseName = path.basename(romPath, path.extname(romPath));
     for (let copy = 1; ; copy++) {
         const name = copy === 1 ? baseName : `${baseName} (${copy})`;
+        if (usedNames.has(name.toLowerCase())) {
+            continue;
+        }
         const files = await planGameFiles(
             romPath,
             folders.roms[platform],
@@ -180,6 +212,7 @@ export const importGame = async ({
     library,
     rom,
     save,
+    title,
     now = new Date(),
 }: ImportGameInput): Promise<ImportGameOutput> => {
     const id = await hashGame(rom.path);
@@ -192,10 +225,39 @@ export const importGame = async ({
         };
     }
 
-    // A game coming back keeps its old name, so its save still matches
-    const name = existing
-        ? path.basename(existing.file, path.extname(existing.file))
-        : await findFreeName(folders, rom.platform, rom.path);
+    const games = Object.values(library.games);
+    // A game coming back keeps its old name, so its save still matches,
+    // unless another game took it (e.g. a file copied into roms/ by hand)
+    const canReuseName = async (name: string) => {
+        const activeNames = getUsedNames(
+            games.filter((game) => !game.missing),
+            rom.platform
+        );
+        if (activeNames.has(name.toLowerCase())) {
+            return false;
+        }
+        const planned = await planGameFiles(
+            rom.path,
+            folders.roms[rom.platform],
+            name
+        );
+        const safe = await Promise.all(planned.map(isSafeToWrite));
+        return !safe.includes(false);
+    };
+    const previousName =
+        existing && path.basename(existing.file, path.extname(existing.file));
+    const oldName =
+        previousName && (await canReuseName(previousName))
+            ? previousName
+            : undefined;
+    const name =
+        oldName ??
+        (await findFreeName(
+            folders,
+            rom.platform,
+            rom.path,
+            getUsedNames(games, rom.platform)
+        ));
     const files = await planGameFiles(
         rom.path,
         folders.roms[rom.platform],
@@ -253,6 +315,13 @@ export const importGame = async ({
         modifiedAt: romStats.mtime.toISOString(),
         missing: false,
     };
+    if (title) {
+        record.title = title;
+    }
+    if (!oldName) {
+        // Under a new name, the old cover file isn't this game's anymore
+        delete record.cover;
+    }
 
     return {
         library: { ...library, games: { ...library.games, [id]: record } },

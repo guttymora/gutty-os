@@ -447,4 +447,88 @@ describe('LibraryScreen', () => {
             vi.unstubAllGlobals();
         });
     });
+
+    describe('renaming and deleting a game', () => {
+        const [advanceWars] = MOCK_GAMES.filter(
+            ({ title }) => title === 'Advance Wars'
+        );
+        const StoredLibrary = () => (
+            <LibraryScreen games={useLibraryStore((state) => state.games)} />
+        );
+
+        const confirmDeletion = async () => {
+            fireEvent.keyDown(window, { key: 'e' });
+            await userEvent.click(
+                screen.getByRole('button', { name: 'Delete game…' })
+            );
+            await userEvent.click(
+                screen.getByRole('button', { name: 'Delete game' })
+            );
+        };
+
+        beforeEach(() => {
+            useLibraryStore.setState({ games: MOCK_GAMES });
+            useUiStore.setState({
+                isEditGameOpen: false,
+                isDeleteGameOpen: false,
+            });
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            useLibraryStore.setState({ games: [] });
+        });
+
+        it('keeps a renamed game selected when it moves in the list', async () => {
+            vi.stubGlobal('bridgeAPI', {
+                setTitle: async (_id: string, title: string) => ({
+                    ok: true,
+                    game: { ...advanceWars, title },
+                }),
+            });
+            render(<StoredLibrary />);
+
+            fireEvent.keyDown(window, { key: 'e' });
+            const name = screen.getByRole('textbox', { name: 'Name' });
+            await userEvent.clear(name);
+            await userEvent.type(name, 'Zzz Wars{Enter}');
+
+            expect(name).toHaveValue('Zzz Wars');
+            expect(getListedTitles().at(-1)).toBe('Zzz Wars');
+            expect(getDetailsTitle()).toBe('Zzz Wars');
+        });
+
+        it('selects the next game after deleting one', async () => {
+            vi.stubGlobal('bridgeAPI', {
+                deleteGame: async () => ({ ok: true, incomplete: false }),
+            });
+            render(<StoredLibrary />);
+            const [first, second, third] = getListedTitles();
+            await userEvent.click(
+                screen.getByRole('button', { name: new RegExp(`${second}`) })
+            );
+
+            await confirmDeletion();
+
+            expect(getListedTitles().slice(0, 2)).toEqual([first, third]);
+            expect(getDetailsTitle()).toBe(third);
+            expect(screen.queryByRole('alertdialog')).toBeNull();
+            expect(screen.queryByRole('alert')).toBeNull();
+        });
+
+        it('says when some files stayed, and handles the last game', async () => {
+            vi.stubGlobal('bridgeAPI', {
+                deleteGame: async () => ({ ok: true, incomplete: true }),
+            });
+            useLibraryStore.setState({ games: [advanceWars] });
+            render(<StoredLibrary />);
+
+            await confirmDeletion();
+
+            expect(screen.getByText('No games yet')).toBeVisible();
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'Advance Wars was deleted, but some of its files are still in your library folder'
+            );
+        });
+    });
 });

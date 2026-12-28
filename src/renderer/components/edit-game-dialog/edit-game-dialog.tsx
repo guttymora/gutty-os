@@ -1,4 +1,4 @@
-import { type DragEvent, useId, useState } from 'react';
+import { type DragEvent, type KeyboardEvent, useId, useState } from 'react';
 
 import { GameCover } from '@components/game-cover/game-cover';
 import { RatingInput } from '@components/rating-input/rating-input';
@@ -8,6 +8,7 @@ import {
     type EditErrorReason,
     type EditResult,
     MAX_RATING,
+    MAX_TITLE_LENGTH,
 } from '@shared/edit';
 import type { Game } from '@shared/game';
 import { useLibraryStore } from '@stores/library-store';
@@ -30,6 +31,7 @@ export const EDIT_ERROR_MESSAGES: Record<
     'game-not-found': "This game isn't in your library anymore",
     busy: 'Your library is busy. Try again in a moment',
     'invalid-rating': 'Pick 0 to 5 stars',
+    'invalid-title': `Use a name of up to ${MAX_TITLE_LENGTH} characters`,
     failed: "Couldn't save the change",
 };
 
@@ -38,19 +40,33 @@ type EditGameDialogProps = {
 };
 
 /**
- * Cover and rating of one game. Changes are saved as they're made, so there
+ * Name, cover and rating of one game. Changes are saved as they're made, so there
  * is no Save button.
  */
 export const EditGameDialog = ({ game }: EditGameDialogProps) => {
     const closeEditGame = useUiStore((state) => state.closeEditGame);
+    const openDeleteGame = useUiStore((state) => state.openDeleteGame);
     const updateGame = useLibraryStore((state) => state.updateGame);
+    const [title, setTitle] = useState(game.title);
     const [rating, setRating] = useState(game.rating);
     const [error, setError] = useState<string>();
     const [isDragOver, setIsDragOver] = useState(false);
     const titleId = useId();
+    const nameId = useId();
     const ratingId = useId();
 
-    useKeyPress(CLOSE_KEYS, closeEditGame);
+    // Escape undoes a name that isn't saved yet, then closes
+    useKeyPress(
+        CLOSE_KEYS,
+        () => {
+            if (title !== game.title) {
+                setTitle(game.title);
+            } else {
+                closeEditGame();
+            }
+        },
+        { allowWhileTyping: true }
+    );
 
     const apply = (result: EditResult) => {
         if (result.ok) {
@@ -59,7 +75,7 @@ export const EditGameDialog = ({ game }: EditGameDialogProps) => {
         } else if (result.reason !== 'cancelled') {
             setError(EDIT_ERROR_MESSAGES[result.reason]);
         }
-        return result.ok;
+        return result;
     };
 
     const run = async (edit: () => Promise<EditResult>) => {
@@ -72,13 +88,37 @@ export const EditGameDialog = ({ game }: EditGameDialogProps) => {
         }
     };
 
+    const rename = async () => {
+        if (title.trim() === game.title) {
+            setTitle(game.title);
+            return;
+        }
+        const result = await run(() =>
+            window.bridgeAPI.setTitle(game.id, title)
+        );
+        if (result.ok) {
+            // An empty name came back as the file's name. Text typed while
+            // it was being saved stays
+            const saved = result.game.title;
+            setTitle((current) => (current === title ? saved : current));
+        }
+    };
+
+    // Leaving the field is what saves the name
+    const handleNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.blur();
+        }
+    };
+
     const rate = async (next: number) => {
         // Shown right away; put back if it couldn't be saved
         setRating(next);
         const saved = await run(() =>
             window.bridgeAPI.setRating(game.id, next)
         );
-        if (!saved) {
+        if (!saved.ok) {
             setRating(game.rating);
         }
     };
@@ -132,6 +172,28 @@ export const EditGameDialog = ({ game }: EditGameDialogProps) => {
                         {PLATFORMS[game.platform].label}
                     </span>
                 </p>
+
+                <div className={styles.section}>
+                    <label htmlFor={nameId} className={styles.label}>
+                        Name
+                    </label>
+                    <input
+                        id={nameId}
+                        className={styles.name}
+                        type="text"
+                        placeholder="File name"
+                        maxLength={MAX_TITLE_LENGTH}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={title}
+                        onChange={(event) => setTitle(event.target.value)}
+                        onBlur={() => void rename()}
+                        onKeyDown={handleNameKeyDown}
+                    />
+                    <p className={styles.hint}>
+                        Enter saves · leave it empty to use the file&apos;s name
+                    </p>
+                </div>
 
                 <div className={styles.section}>
                     <h3 className={styles.label}>Cover</h3>
@@ -216,6 +278,14 @@ export const EditGameDialog = ({ game }: EditGameDialogProps) => {
                     Changes are saved right away. The image is copied into
                     covers/ in your library.
                 </p>
+
+                <button
+                    type="button"
+                    className={`${styles.button} ${styles.delete}`}
+                    onClick={openDeleteGame}
+                >
+                    Delete game…
+                </button>
             </section>
         </div>
     );

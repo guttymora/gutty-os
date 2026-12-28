@@ -6,6 +6,7 @@ import {
 } from 'electron';
 import path from 'node:path';
 
+import { parseTitle } from '@shared/edit';
 import { type Platform, PLATFORM_IDS } from '@shared/game';
 import type { ImportFileKind, ImportResult, StageResult } from '@shared/import';
 import { IpcChannels } from '@shared/ipc-channels';
@@ -102,7 +103,9 @@ export const registerImportIpc = ({
         IpcChannels.IMPORT_GAME,
         async (
             _event,
-            request: { romToken?: unknown; saveToken?: unknown } | undefined
+            request:
+                | { romToken?: unknown; saveToken?: unknown; title?: unknown }
+                | undefined
         ): Promise<ImportResult> => {
             const library = getLibrary();
             if (!library) {
@@ -117,7 +120,12 @@ export const registerImportIpc = ({
                 return { status: 'error', reason: 'file-not-found' };
             }
 
-            const result = await library.importGame(rom, save);
+            const title = parseTitle(request?.title ?? '');
+            if (title === undefined) {
+                return { status: 'error', reason: 'invalid-title' };
+            }
+
+            const result = await library.importGame(rom, save, title);
             if (result.status !== 'error') {
                 staging.release(request?.romToken, request?.saveToken);
             }

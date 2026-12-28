@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
-import type { EditResult } from '@shared/edit';
+import type { DeleteResult, EditResult } from '@shared/edit';
 import type { Game } from '@shared/game';
 import type { ImportResult } from '@shared/import';
 import type { LaunchResult } from '@shared/launch';
@@ -19,7 +19,7 @@ import { saveSettings, type Settings } from '../settings/settings';
 import type { StagedEntry } from './import-staging';
 import { initLibrary } from './init-library';
 import { ensureLibraryFolders } from './library-folders';
-import { LibraryService } from './library-service';
+import { LibraryService, type TrashFile } from './library-service';
 import { checkDestination, moveLibrary } from './move-library';
 
 /** "/Users/player/gutty-os" -> "~/gutty-os" */
@@ -71,15 +71,23 @@ export class LibraryManager {
         };
     }
 
-    importGame(rom: StagedEntry, save?: StagedEntry): Promise<ImportResult> {
+    importGame(
+        rom: StagedEntry,
+        save?: StagedEntry,
+        title?: string
+    ): Promise<ImportResult> {
         if (this.moving) {
             return Promise.resolve({ status: 'error', reason: 'busy' });
         }
-        return this.library.importGame(rom, save);
+        return this.library.importGame(rom, save, title);
     }
 
     setRating(id: string, rating: unknown): Promise<EditResult> {
         return this.unlessMoving(() => this.library.setRating(id, rating));
+    }
+
+    setTitle(id: string, title: unknown): Promise<EditResult> {
+        return this.unlessMoving(() => this.library.setTitle(id, title));
     }
 
     setCover(id: string, imagePath: string): Promise<EditResult> {
@@ -88,6 +96,18 @@ export class LibraryManager {
 
     removeCover(id: string): Promise<EditResult> {
         return this.unlessMoving(() => this.library.removeCover(id));
+    }
+
+    /** Refused while any game runs: its emulator may be using the files */
+    deleteGame(
+        id: string,
+        deleteData: boolean,
+        trash: TrashFile
+    ): Promise<DeleteResult> {
+        if (this.moving || this.session.isRunning) {
+            return Promise.resolve({ ok: false, reason: 'busy' });
+        }
+        return this.library.deleteGame(id, deleteData, trash);
     }
 
     getCoverPath(id: string) {
@@ -109,7 +129,7 @@ export class LibraryManager {
         id: string,
         onExit: (game: Game | undefined) => void
     ): Promise<LaunchResult> {
-        if (this.moving) {
+        if (this.moving || this.library.isDeleting) {
             return Promise.resolve({ ok: false, reason: 'busy' });
         }
         const files = this.library.getPlayFiles(id);
@@ -165,7 +185,12 @@ export class LibraryManager {
         if (!destination) {
             return { ok: false, reason: 'folder-not-found' };
         }
-        if (this.moving || this.library.isImporting || this.session.isRunning) {
+        if (
+            this.moving ||
+            this.library.isImporting ||
+            this.library.isDeleting ||
+            this.session.isRunning
+        ) {
             return { ok: false, reason: 'busy' };
         }
         // Take the lock before anything async, so no import can sneak in

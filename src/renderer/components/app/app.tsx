@@ -20,6 +20,7 @@ export const App = () => {
     const isAddGameOpen = useUiStore((state) => state.isAddGameOpen);
     const isSearchOpen = useUiStore((state) => state.isSearchOpen);
     const isEditGameOpen = useUiStore((state) => state.isEditGameOpen);
+    const isDeleteGameOpen = useUiStore((state) => state.isDeleteGameOpen);
     const games = useLibraryStore((state) => state.games);
     const libraryStatus = useLibraryStore((state) => state.status);
     const loadGames = useLibraryStore((state) => state.loadGames);
@@ -53,6 +54,7 @@ export const App = () => {
             !isAddGameOpen &&
             !isSearchOpen &&
             !isEditGameOpen &&
+            !isDeleteGameOpen &&
             !isPlaying,
     });
 

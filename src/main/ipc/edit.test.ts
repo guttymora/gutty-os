@@ -11,6 +11,7 @@ type Handler = (event: unknown, ...args: unknown[]) => unknown;
 const electron = vi.hoisted(() => ({
     handlers: new Map<string, Handler>(),
     showOpenDialog: vi.fn(),
+    trashItem: vi.fn(async () => undefined),
     window: {} as object | null,
 }));
 
@@ -21,6 +22,7 @@ vi.mock('electron', () => ({
     },
     dialog: { showOpenDialog: electron.showOpenDialog },
     BrowserWindow: { fromWebContents: () => electron.window },
+    shell: { trashItem: electron.trashItem },
 }));
 
 const invoke = (channel: IpcChannels, ...args: unknown[]) =>
@@ -31,6 +33,17 @@ const OK = { ok: true, game: { id: 'abc' } };
 describe('edit IPC', () => {
     const manager = {
         setRating: vi.fn(async () => OK),
+        setTitle: vi.fn(async () => OK),
+        deleteGame: vi.fn(
+            async (
+                _id: string,
+                _deleteData: boolean,
+                trash: (filePath: string) => Promise<void>
+            ) => {
+                await trash('/library/roms/gb/Tetris.gb');
+                return { ok: true, incomplete: false };
+            }
+        ),
         setCover: vi.fn(async () => OK),
         removeCover: vi.fn(async () => OK),
     };
@@ -48,6 +61,38 @@ describe('edit IPC', () => {
     it('rates a game by id', async () => {
         expect(await invoke(IpcChannels.GAME_SET_RATING, 'abc', 4)).toBe(OK);
         expect(manager.setRating).toHaveBeenCalledWith('abc', 4);
+    });
+
+    it('renames a game by id', async () => {
+        expect(await invoke(IpcChannels.GAME_SET_TITLE, 'abc', 'Tetris')).toBe(
+            OK
+        );
+        expect(manager.setTitle).toHaveBeenCalledWith('abc', 'Tetris');
+    });
+
+    it("deletes a game into the system's Trash", async () => {
+        expect(await invoke(IpcChannels.GAME_DELETE, 'abc', true)).toEqual({
+            ok: true,
+            incomplete: false,
+        });
+        expect(manager.deleteGame).toHaveBeenCalledWith(
+            'abc',
+            true,
+            expect.any(Function)
+        );
+        expect(electron.trashItem).toHaveBeenCalledWith(
+            '/library/roms/gb/Tetris.gb'
+        );
+    });
+
+    it('keeps saves and progress unless told exactly true', async () => {
+        await invoke(IpcChannels.GAME_DELETE, 'abc', 'yes');
+
+        expect(manager.deleteGame).toHaveBeenCalledWith(
+            'abc',
+            false,
+            expect.any(Function)
+        );
     });
 
     it('opens the dialog for images and copies the chosen one', async () => {

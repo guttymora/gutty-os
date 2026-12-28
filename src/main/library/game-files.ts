@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { Platform } from '@shared/game';
@@ -106,6 +106,66 @@ export const readCueTracks = async (cuePath: string) =>
     parseCueFiles(await readFile(cuePath, 'utf8')).map((name) =>
         path.join(path.dirname(cuePath), name)
     );
+
+/**
+ * Lowercase names of the tracks that other cue sheets in the folder list.
+ * Two discs copied in by hand can share one (e.g. the same silent track).
+ */
+const listOtherCuesTracks = async (cuePath: string) => {
+    const dir = path.dirname(cuePath);
+    const tracks = new Set<string>();
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const { name } = entry;
+        if (
+            !entry.isFile() ||
+            !isCue(name) ||
+            name === path.basename(cuePath)
+        ) {
+            continue;
+        }
+        try {
+            const cue = await readFile(path.join(dir, name), 'utf8');
+            parseCueFiles(cue).forEach((track) =>
+                tracks.add(track.toLowerCase())
+            );
+        } catch (error) {
+            // A broken cue sheet uses no tracks
+            if (!(error instanceof CueSheetError)) {
+                throw error;
+            }
+        }
+    }
+    return tracks;
+};
+
+/**
+ * The files of a game in the library: its ROM, or its cue sheet and then its
+ * tracks, except those another cue sheet uses. A cue sheet that is gone or can't be parsed counts on its own, so
+ * a broken game can still be deleted.
+ */
+export const listGameFiles = async (romPath: string) => {
+    if (!isCue(romPath)) {
+        return [romPath];
+    }
+    try {
+        const tracks = new Set(await readCueTracks(romPath));
+        const usedByOthers = await listOtherCuesTracks(romPath);
+        return [
+            romPath,
+            ...[...tracks].filter(
+                (track) => !usedByOthers.has(path.basename(track).toLowerCase())
+            ),
+        ];
+    } catch (error) {
+        if (
+            error instanceof CueSheetError ||
+            (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ) {
+            return [romPath];
+        }
+        throw error;
+    }
+};
 
 /**
  * Track names in the library: `<name>.bin` for one track, and
