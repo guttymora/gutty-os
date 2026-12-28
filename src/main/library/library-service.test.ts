@@ -639,6 +639,7 @@ describe('LibraryService', () => {
                 );
             }
             await writeFile(path.join(dir, 'broken.cue'), 'nothing');
+            await mkdir(path.join(dir, 'folder.cue'));
             const id = createHash('sha1').update('one').digest('hex');
             vi.spyOn(console, 'warn').mockImplementation(() => undefined);
             service = await LibraryService.open(folders);

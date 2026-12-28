@@ -114,8 +114,13 @@ export const readCueTracks = async (cuePath: string) =>
 const listOtherCuesTracks = async (cuePath: string) => {
     const dir = path.dirname(cuePath);
     const tracks = new Set<string>();
-    for (const name of await readdir(dir)) {
-        if (!isCue(name) || name === path.basename(cuePath)) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const { name } = entry;
+        if (
+            !entry.isFile() ||
+            !isCue(name) ||
+            name === path.basename(cuePath)
+        ) {
             continue;
         }
         try {
