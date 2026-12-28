@@ -36,6 +36,11 @@ const REPORT_LABELS: Record<keyof RescanReport, string> = {
     duplicates: 'Duplicate copies (ignored)',
 };
 
+/** Does an edit's file work, then returns the change to the record */
+type PrepareEdit = (
+    record: LibraryRecord
+) => Promise<(record: LibraryRecord) => LibraryRecord>;
+
 /** Moves a file to the system's Trash */
 export type TrashFile = (filePath: string) => Promise<void>;
 
@@ -73,6 +78,8 @@ const logReport = (report: RescanReport) => {
 export class LibraryService {
     private importing = false;
     private deleting = false;
+    /** Edits still running; a deletion waits for them */
+    private readonly edits = new Set<Promise<EditResult>>();
     /** library.json writes, one at a time */
     private saving: Promise<unknown> = Promise.resolve();
 
@@ -229,6 +236,8 @@ export class LibraryService {
 
         this.deleting = true;
         try {
+            // E.g. a cover still being copied, which would stay behind
+            await Promise.allSettled(this.edits);
             const [rom, ...others] = await listGameFiles(
                 path.join(this.folders.root, ...record.file.split('/'))
             );
@@ -304,12 +313,7 @@ export class LibraryService {
      * Runs a change to one game, unless one is being added or deleted.
      * `prepare` does the file work, then returns the change to the record.
      */
-    private async edit(
-        id: string,
-        prepare: (
-            record: LibraryRecord
-        ) => Promise<(record: LibraryRecord) => LibraryRecord>
-    ): Promise<EditResult> {
+    private async edit(id: string, prepare: PrepareEdit): Promise<EditResult> {
         if (this.importing || this.deleting) {
             return { ok: false, reason: 'busy' };
         }
@@ -317,6 +321,20 @@ export class LibraryService {
         if (!record || record.missing) {
             return { ok: false, reason: 'game-not-found' };
         }
+        const editing = this.applyEdit(id, record, prepare);
+        this.edits.add(editing);
+        try {
+            return await editing;
+        } finally {
+            this.edits.delete(editing);
+        }
+    }
+
+    private async applyEdit(
+        id: string,
+        record: LibraryRecord,
+        prepare: PrepareEdit
+    ): Promise<EditResult> {
         try {
             const change = await prepare(record);
             const game = await this.updateRecord(id, change);

@@ -239,6 +239,44 @@ describe('importGame', () => {
             expect((await add('Tetris!')).title).toBe('Tetris!');
         });
 
+        it('never overwrites a file copied to its old path by hand', async () => {
+            const taken = path.join(folders.roms.gb, 'Tetris.gb');
+            await writeFile(taken, 'not in library.json yet');
+
+            const { library } = await importGame({
+                folders,
+                library: deleted,
+                rom: {
+                    path: await sourceFile('Tetris.gb', 'tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[sha1('tetris')].file).toBe(
+                'roms/gb/Tetris (2).gb'
+            );
+            expect(await readFile(taken, 'utf8')).toBe(
+                'not in library.json yet'
+            );
+        });
+
+        it('keeps its name when its own file is already back', async () => {
+            await writeFile(path.join(folders.roms.gb, 'Tetris.gb'), 'tetris');
+
+            const { library } = await importGame({
+                folders,
+                library: deleted,
+                rom: {
+                    path: await sourceFile('Tetris.gb', 'tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[sha1('tetris')].file).toBe(
+                'roms/gb/Tetris.gb'
+            );
+        });
+
         it('never overwrites a game that took its file name', async () => {
             await writeFile(path.join(folders.roms.gb, 'Tetris.gb'), 'taken');
             const [id] = Object.keys(deleted.games);
@@ -531,6 +569,34 @@ describe('importGame', () => {
             expect(await readdir(folders.roms.ps1)).toContain(
                 'Vagrant Story (2) (Track 1).bin'
             );
+        });
+
+        it('repairs a disc that lost its cue sheet or a track', async () => {
+            const first = await importGame({
+                folders,
+                library: createEmptyLibrary(),
+                rom: { path: await sourceDisc(), platform: 'ps1' },
+            });
+            const [[id, record]] = Object.entries(first.library.games);
+            await rm(
+                path.join(folders.roms.ps1, 'Vagrant Story (Track 2).bin')
+            );
+
+            const { library } = await importGame({
+                folders,
+                library: {
+                    version: 1,
+                    games: { [id]: { ...record, missing: true } },
+                },
+                rom: { path: await sourceDisc(), platform: 'ps1' },
+            });
+
+            expect(library.games[id].file).toBe('roms/ps1/Vagrant Story.cue');
+            expect((await readdir(folders.roms.ps1)).sort()).toEqual([
+                'Vagrant Story (Track 1).bin',
+                'Vagrant Story (Track 2).bin',
+                'Vagrant Story.cue',
+            ]);
         });
 
         it('leaves every original in place when a track copy fails', async () => {

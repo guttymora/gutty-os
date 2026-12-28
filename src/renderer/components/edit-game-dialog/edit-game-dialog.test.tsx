@@ -236,6 +236,22 @@ describe('EditGameDialog', () => {
             expect(nameField()).toHaveValue('AW_USA');
         });
 
+        it('keeps what is typed while the last name is being saved', async () => {
+            let finish: (result: EditResult) => void = () => undefined;
+            bridge.setTitle.mockReturnValue(
+                new Promise((resolve) => {
+                    finish = resolve;
+                })
+            );
+            renderDialog();
+
+            await userEvent.type(nameField(), ' 2{Enter}');
+            await userEvent.type(nameField(), ' DS');
+            await act(async () => finish(edited({ title: 'Advance Wars 2' })));
+
+            expect(nameField()).toHaveValue('Advance Wars 2 DS');
+        });
+
         it('saves nothing when the name is the same', async () => {
             renderDialog();
 

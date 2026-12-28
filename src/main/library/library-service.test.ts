@@ -3,6 +3,7 @@ import {
     chmod,
     mkdir,
     mkdtemp,
+    readdir,
     readFile,
     rename,
     rm,
@@ -592,7 +593,7 @@ describe('LibraryService', () => {
             await importing;
         });
 
-        it('drops an edit that ends after its game was forgotten', async () => {
+        it('waits for a cover still being copied, and trashes it too', async () => {
             const id = await add(romPath);
             const imagePath = path.join(sandbox, 'Downloads', 'box.png');
             await writeFile(
@@ -602,18 +603,49 @@ describe('LibraryService', () => {
                 ])
             );
             const originalCopy = covers.copyCover;
+            let deleting: Promise<unknown> | undefined;
             vi.spyOn(covers, 'copyCover').mockImplementation(
                 async (...args) => {
-                    await service.deleteGame(id, true, trash);
+                    // The user confirms while the copy is under way
+                    await new Promise(setImmediate);
+                    deleting = service.deleteGame(id, true, trash);
                     return originalCopy(...args);
                 }
             );
 
-            expect(await service.setCover(id, imagePath)).toEqual({
-                ok: false,
-                reason: 'game-not-found',
+            expect(await service.setCover(id, imagePath)).toMatchObject({
+                ok: true,
             });
-            expect(service.getGames()).toEqual([]);
+            expect(await deleting).toEqual({ ok: true, incomplete: false });
+
+            expect(trashed).toContain('covers/gb/Tetris.png');
+            expect(await readdir(folders.covers.gb)).toEqual([]);
+            expect(await savedGames()).toEqual({});
+        });
+
+        it('leaves a track that another disc uses', async () => {
+            vi.spyOn(console, 'info').mockImplementation(() => undefined);
+            const dir = folders.roms.ps1;
+            await writeFile(path.join(dir, 'one.bin'), 'one');
+            await writeFile(path.join(dir, 'two.bin'), 'two');
+            await writeFile(path.join(dir, 'silence.bin'), 'silence');
+            for (const [disc, shared] of [
+                ['one', 'silence.bin'],
+                ['two', 'Silence.bin'],
+            ]) {
+                await writeFile(
+                    path.join(dir, `${disc}.cue`),
+                    `FILE "${disc}.bin" BINARY\nFILE "${shared}" BINARY\n`
+                );
+            }
+            await writeFile(path.join(dir, 'broken.cue'), 'nothing');
+            const id = createHash('sha1').update('one').digest('hex');
+            vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            service = await LibraryService.open(folders);
+
+            await service.deleteGame(id, false, trash);
+
+            expect(trashed).toEqual(['roms/ps1/one.cue', 'roms/ps1/one.bin']);
         });
     });
 });

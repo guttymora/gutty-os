@@ -97,8 +97,10 @@ export const EditGameDialog = ({ game }: EditGameDialogProps) => {
             window.bridgeAPI.setTitle(game.id, title)
         );
         if (result.ok) {
-            // An empty name came back as the file's name
-            setTitle(result.game.title);
+            // An empty name came back as the file's name. Text typed while
+            // it was being saved stays
+            const saved = result.game.title;
+            setTitle((current) => (current === title ? saved : current));
         }
     };
 

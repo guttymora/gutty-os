@@ -95,6 +95,16 @@ const planGameFiles = async (
     ];
 };
 
+/** Whether writing a planned file would lose nothing: no file, or the same */
+const isSafeToWrite = async ({ source, destination, contents }: GameFile) => {
+    if (!(await exists(destination))) {
+        return true;
+    }
+    return contents === undefined
+        ? (await hashFile(destination)) === (await hashFile(source))
+        : (await readFile(destination, 'utf8')) === contents;
+};
+
 /** Lowercase, since macOS file names ignore case */
 const fileBaseName = (file: string) =>
     path.basename(file, path.extname(file)).toLowerCase();
@@ -218,13 +228,27 @@ export const importGame = async ({
     const games = Object.values(library.games);
     // A game coming back keeps its old name, so its save still matches,
     // unless another game took it (e.g. a file copied into roms/ by hand)
-    const oldName =
-        existing &&
-        !getUsedNames(
+    const canReuseName = async (name: string) => {
+        const activeNames = getUsedNames(
             games.filter((game) => !game.missing),
             rom.platform
-        ).has(fileBaseName(existing.file))
-            ? path.basename(existing.file, path.extname(existing.file))
+        );
+        if (activeNames.has(name.toLowerCase())) {
+            return false;
+        }
+        const planned = await planGameFiles(
+            rom.path,
+            folders.roms[rom.platform],
+            name
+        );
+        const safe = await Promise.all(planned.map(isSafeToWrite));
+        return !safe.includes(false);
+    };
+    const previousName =
+        existing && path.basename(existing.file, path.extname(existing.file));
+    const oldName =
+        previousName && (await canReuseName(previousName))
+            ? previousName
             : undefined;
     const name =
         oldName ??
