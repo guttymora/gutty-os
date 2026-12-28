@@ -1,3 +1,4 @@
+import { MAX_TITLE_LENGTH } from '@shared/edit';
 import type {
     ImportErrorReason,
     ImportWarning,
@@ -19,6 +20,7 @@ export const STAGE_ERROR_MESSAGES: Record<StageErrorReason, string> = {
 export const IMPORT_ERROR_MESSAGES: Record<ImportErrorReason, string> = {
     busy: 'Another game is being added. Try again in a moment',
     'file-not-found': 'Choose the files again',
+    'invalid-title': `Use a name of up to ${MAX_TITLE_LENGTH} characters`,
     'library-unavailable': "Your game library isn't available",
     failed: "Couldn't add the game. Your files were left where they were",
 };

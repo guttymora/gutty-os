@@ -13,6 +13,8 @@
     flex-direction: column;
     gap: var(--space-3);
     width: min(440px, 90%);
+    max-height: calc(100% - var(--space-4));
+    overflow-y: auto;
     padding: var(--space-4);
     background: var(--color-paper);
     box-shadow: var(--pixel-border);
@@ -107,6 +109,31 @@
     border-radius: 2px;
     font-size: var(--font-size-xs);
     font-weight: 700;
+}
+
+.nameField {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.name {
+    padding: var(--space-1) var(--space-2);
+    border: var(--pixel) solid var(--color-line);
+    border-radius: 2px;
+    background: var(--color-surface);
+    font: inherit;
+    font-weight: 700;
+    color: var(--color-ink);
+}
+
+.name::placeholder {
+    color: var(--color-ink-faint);
+}
+
+.name:focus {
+    outline: var(--pixel) solid var(--color-line);
+    outline-offset: var(--pixel);
 }
 
 .choose,

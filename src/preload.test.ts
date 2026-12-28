@@ -110,6 +110,7 @@ vi.mock('electron', () => ({
     },
     webUtils: { getPathForFile: () => ipc.dropped.path },
     dialog: { showOpenDialog: ipc.showOpenDialog },
+    shell: { trashItem: vi.fn() },
 }));
 
 const ORIGINAL_PLATFORM = process.platform;
@@ -161,6 +162,14 @@ describe('preload bridge <-> main process', () => {
         setRating: vi.fn(async (_id: string, rating: number) => ({
             ok: true as const,
             game: { ...LIBRARY[0], rating },
+        })),
+        setTitle: vi.fn(async (_id: string, title: string) => ({
+            ok: true as const,
+            game: { ...LIBRARY[0], title },
+        })),
+        deleteGame: vi.fn(async () => ({
+            ok: true as const,
+            incomplete: false,
         })),
         setCover: vi.fn(async () => ({
             ok: true as const,
@@ -345,7 +354,8 @@ describe('preload bridge <-> main process', () => {
         );
         expect(library.importGame).toHaveBeenCalledWith(
             { path: romPath, kind: 'rom', platform: 'gb' },
-            undefined
+            undefined,
+            ''
         );
 
         // The token is spent after a successful import
@@ -430,6 +440,14 @@ describe('preload bridge <-> main process', () => {
         ).resolves.toMatchObject({ ok: true, game: { rating: 3 } });
         expect(library.setRating).toHaveBeenCalledWith(LIBRARY[0].id, 3);
 
+        await expect(
+            bridgeAPI.setTitle(LIBRARY[0].id, 'Esmeralda')
+        ).resolves.toMatchObject({ ok: true, game: { title: 'Esmeralda' } });
+        expect(library.setTitle).toHaveBeenCalledWith(
+            LIBRARY[0].id,
+            'Esmeralda'
+        );
+
         ipc.dropped.path = '/Users/player/cover.png';
         await bridgeAPI.setDroppedCover(
             LIBRARY[0].id,
@@ -442,6 +460,17 @@ describe('preload bridge <-> main process', () => {
 
         await bridgeAPI.removeCover(LIBRARY[0].id);
         expect(library.removeCover).toHaveBeenCalledWith(LIBRARY[0].id);
+    });
+
+    it('deletes a game by id', async () => {
+        await expect(
+            bridgeAPI.deleteGame(LIBRARY[0].id, true)
+        ).resolves.toEqual({ ok: true, incomplete: false });
+        expect(library.deleteGame).toHaveBeenCalledWith(
+            LIBRARY[0].id,
+            true,
+            expect.any(Function)
+        );
     });
 
     it('only sends on channels that have a handler', async () => {
@@ -457,6 +486,8 @@ describe('preload bridge <-> main process', () => {
             launchGame: ['game-id'],
             onGameExited: [() => undefined],
             setRating: ['game-id', 3],
+            setTitle: ['game-id', 'Tetris'],
+            deleteGame: ['game-id', false],
             chooseCover: ['game-id'],
             setDroppedCover: ['game-id', new File(['x'], 'cover.png')],
             removeCover: ['game-id'],

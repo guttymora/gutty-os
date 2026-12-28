@@ -46,7 +46,11 @@ export type ImportWarning =
     | 'existing-save-kept';
 
 export type ImportErrorReason =
-    'busy' | 'file-not-found' | 'library-unavailable' | 'failed';
+    | 'busy'
+    | 'file-not-found'
+    | 'invalid-title'
+    | 'library-unavailable'
+    | 'failed';
 
 export type ImportResult =
     | { status: 'added'; game: Game; warnings: ImportWarning[] }

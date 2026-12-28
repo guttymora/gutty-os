@@ -160,6 +160,117 @@ describe('importGame', () => {
         ]);
     });
 
+    it('uses the given name for the title, not for the files', async () => {
+        const { library } = await importGame({
+            folders,
+            library: createEmptyLibrary(),
+            rom: {
+                path: await sourceFile('zelda.gb', 'zelda'),
+                platform: 'gb',
+            },
+            title: "Link's Awakening: DX?",
+        });
+
+        expect(library.games[sha1('zelda')]).toMatchObject({
+            title: "Link's Awakening: DX?",
+            file: 'roms/gb/zelda.gb',
+        });
+    });
+
+    describe('with a deleted game', () => {
+        const deleted: LibraryData = {
+            version: 1,
+            games: {
+                [sha1('tetris')]: {
+                    platform: 'gb',
+                    file: 'roms/gb/Tetris.gb',
+                    title: 'My Tetris',
+                    addedAt: '2026-01-01T00:00:00.000Z',
+                    size: 6,
+                    modifiedAt: '2026-01-01T00:00:00.000Z',
+                    playTimeMinutes: 30,
+                    isFavorite: false,
+                    rating: 4,
+                    cover: {
+                        file: 'covers/gb/Tetris.png',
+                        modifiedAt: '2026-01-01T00:00:00.000Z',
+                    },
+                    missing: true,
+                },
+            },
+        };
+
+        it('never gives its file name to a new game', async () => {
+            const { library } = await importGame({
+                folders,
+                library: deleted,
+                rom: {
+                    path: await sourceFile('tetris.gb', 'another tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[sha1('another tetris')].file).toBe(
+                'roms/gb/tetris (2).gb'
+            );
+        });
+
+        it('brings it back with its title, or with a new one', async () => {
+            const add = async (title?: string) => {
+                const { library } = await importGame({
+                    folders,
+                    library: deleted,
+                    rom: {
+                        path: await sourceFile('t.gb', 'tetris'),
+                        platform: 'gb',
+                    },
+                    title,
+                });
+                return library.games[sha1('tetris')];
+            };
+
+            expect(await add('')).toMatchObject({
+                title: 'My Tetris',
+                file: 'roms/gb/Tetris.gb',
+                rating: 4,
+                cover: { file: 'covers/gb/Tetris.png' },
+                missing: false,
+            });
+            expect((await add('Tetris!')).title).toBe('Tetris!');
+        });
+
+        it('never overwrites a game that took its file name', async () => {
+            await writeFile(path.join(folders.roms.gb, 'Tetris.gb'), 'taken');
+            const [id] = Object.keys(deleted.games);
+            const { library } = await importGame({
+                folders,
+                library: {
+                    ...deleted,
+                    games: {
+                        ...deleted.games,
+                        [sha1('taken')]: {
+                            ...deleted.games[id],
+                            missing: false,
+                        },
+                    },
+                },
+                rom: {
+                    path: await sourceFile('Tetris.gb', 'tetris'),
+                    platform: 'gb',
+                },
+            });
+
+            expect(library.games[id]).toMatchObject({
+                file: 'roms/gb/Tetris (2).gb',
+                playTimeMinutes: 30,
+            });
+            expect(library.games[id].cover).toBeUndefined();
+            expect(
+                await readFile(path.join(folders.roms.gb, 'Tetris.gb'), 'utf8')
+            ).toBe('taken');
+        });
+    });
+
     it('never overwrites an existing save in the library', async () => {
         await writeFile(path.join(folders.saves.gb, 'Tetris.sav'), 'old save');
         const romPath = await sourceFile('Tetris.gb', 'tetris');

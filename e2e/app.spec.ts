@@ -147,6 +147,55 @@ test.describe('adding a game', () => {
     });
 });
 
+test.describe('naming and deleting a game', () => {
+    test('adds a game with a name, renames it and deletes it', async () => {
+        const { app, window } = launched;
+        await skipSplash(window);
+        const library = getTestLibraryPath(userDataDir);
+        const romInLibrary = path.join(library, 'roms/gb/hbq_v2.gb');
+        const title = window
+            .getByRole('region', { name: 'Game details' })
+            .getByRole('heading');
+        const romPath = path.join(userDataDir, 'hbq_v2.gb');
+        writeFileSync(romPath, 'homebrew-rom-bytes');
+        await app.evaluate(({ dialog }, filePath) => {
+            dialog.showOpenDialog = async () => ({
+                canceled: false,
+                filePaths: [filePath],
+            });
+        }, romPath);
+
+        await window.getByRole('button', { name: /Add a game/ }).click();
+        await window.getByRole('button', { name: 'Choose ROM' }).click();
+        await window
+            .getByRole('textbox', { name: 'Name (optional)' })
+            .fill('Homebrew Quest');
+        await window.getByRole('button', { name: 'Add game' }).click();
+        await expect(title).toHaveText('Homebrew Quest');
+        expect(existsSync(romInLibrary)).toBe(true);
+
+        await window.keyboard.press('e');
+        const name = window.getByRole('textbox', { name: 'Name' });
+        await name.fill('Zelda-like Quest');
+        await name.press('Enter');
+        await expect(title).toHaveText('Zelda-like Quest');
+        expect(existsSync(romInLibrary)).toBe(true);
+
+        await window.getByRole('button', { name: 'Delete game…' }).click();
+        await window
+            .getByRole('alertdialog')
+            .getByRole('button', { name: 'Delete game' })
+            .click();
+
+        await expect(window.getByRole('alertdialog')).toHaveCount(0);
+        await expect(
+            window.getByRole('button', { name: /Zelda-like Quest/ })
+        ).toHaveCount(0);
+        // Really in the Trash, through Electron's shell
+        expect(existsSync(romInLibrary)).toBe(false);
+    });
+});
+
 test.describe('library folder', () => {
     test('moves the library to an empty folder from Options', async () => {
         const { app, window } = launched;

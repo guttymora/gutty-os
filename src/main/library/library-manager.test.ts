@@ -381,4 +381,40 @@ describe('LibraryManager game launches', () => {
 
         expect(launched).toEqual({ ok: false, reason: 'busy' });
     });
+
+    it('does not delete a game while one is running', async () => {
+        vi.spyOn(session, 'isRunning', 'get').mockReturnValue(true);
+        const trash = vi.fn();
+
+        expect(await manager.deleteGame(gameId, false, trash)).toEqual({
+            ok: false,
+            reason: 'busy',
+        });
+        expect(trash).not.toHaveBeenCalled();
+    });
+
+    it('does not start a game or move the library during a deletion', async () => {
+        const folder = path.join(sandbox, 'Games');
+        await mkdir(folder);
+        const staged = await manager.stageFolder(folder);
+        if (!staged.ok) {
+            throw new Error('expected the folder to be accepted');
+        }
+
+        const deleting = manager.deleteGame(gameId, false, (file) => rm(file));
+        const launched = await manager.launchGame(gameId, vi.fn());
+        const moved = await manager.moveTo(staged.token);
+
+        expect(launched).toEqual({ ok: false, reason: 'busy' });
+        expect(moved).toEqual({ ok: false, reason: 'busy' });
+        expect(await deleting).toEqual({ ok: true, incomplete: false });
+        expect(manager.getGames()).toEqual([]);
+    });
+
+    it('renames a game', async () => {
+        expect(await manager.setTitle(gameId, 'GS')).toMatchObject({
+            ok: true,
+            game: { title: 'GS' },
+        });
+    });
 });

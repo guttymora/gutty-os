@@ -7,7 +7,7 @@ import {
     webUtils,
 } from 'electron';
 
-import type { EditResult } from '@shared/edit';
+import type { DeleteResult, EditResult } from '@shared/edit';
 import type { Game, Platform } from '@shared/game';
 import type { ImportFileKind, ImportResult, StageResult } from '@shared/import';
 import { IpcChannels, IpcEvents } from '@shared/ipc-channels';
@@ -41,10 +41,22 @@ const bridgeAPI = {
         platform?: Platform
     ): Promise<StageResult> =>
         ipcRenderer.invoke(IpcChannels.IMPORT_CHOOSE_FILE, kind, platform),
-    importGame: (romToken: string, saveToken?: string): Promise<ImportResult> =>
-        ipcRenderer.invoke(IpcChannels.IMPORT_GAME, { romToken, saveToken }),
+    /** Without a title the game is named after its file */
+    importGame: (
+        romToken: string,
+        saveToken?: string,
+        title?: string
+    ): Promise<ImportResult> =>
+        ipcRenderer.invoke(IpcChannels.IMPORT_GAME, {
+            romToken,
+            saveToken,
+            title,
+        }),
     setRating: (id: string, rating: number): Promise<EditResult> =>
         ipcRenderer.invoke(IpcChannels.GAME_SET_RATING, id, rating),
+    /** An empty title goes back to the file's name */
+    setTitle: (id: string, title: string): Promise<EditResult> =>
+        ipcRenderer.invoke(IpcChannels.GAME_SET_TITLE, id, title),
     chooseCover: (id: string): Promise<EditResult> =>
         ipcRenderer.invoke(IpcChannels.GAME_CHOOSE_COVER, id),
     /** Like stageDroppedFile, the image path is resolved here */
@@ -56,6 +68,9 @@ const bridgeAPI = {
         ),
     removeCover: (id: string): Promise<EditResult> =>
         ipcRenderer.invoke(IpcChannels.GAME_REMOVE_COVER, id),
+    /** Moves the game to the Trash, with its saves and stats if asked */
+    deleteGame: (id: string, deleteData: boolean): Promise<DeleteResult> =>
+        ipcRenderer.invoke(IpcChannels.GAME_DELETE, id, deleteData),
     launchGame: (id: string): Promise<LaunchResult> =>
         ipcRenderer.invoke(IpcChannels.GAME_LAUNCH, id),
     /**

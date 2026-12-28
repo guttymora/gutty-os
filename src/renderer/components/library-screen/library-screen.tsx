@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { AddGameDialog } from '@components/add-game-dialog/add-game-dialog';
 import { ButtonHints } from '@components/button-hints/button-hints';
+import { DeleteGameDialog } from '@components/delete-game-dialog/delete-game-dialog';
 import { EditGameDialog } from '@components/edit-game-dialog/edit-game-dialog';
 import { GameDetails } from '@components/game-details/game-details';
 import { GameList } from '@components/game-list/game-list';
@@ -55,9 +56,10 @@ export const LibraryScreen = ({
     const openSearch = useUiStore((state) => state.openSearch);
     const isEditGameOpen = useUiStore((state) => state.isEditGameOpen);
     const openEditGame = useUiStore((state) => state.openEditGame);
+    const isDeleteGameOpen = useUiStore((state) => state.isDeleteGameOpen);
     const playingId = useLibraryStore((state) => state.playingId);
     const launchGame = useLibraryStore((state) => state.launchGame);
-    const [launchError, setLaunchError] = useState<string>();
+    const [error, setError] = useState<string>();
 
     const visibleGames = useMemo(
         () => filterGames(games, platform),
@@ -73,10 +75,10 @@ export const LibraryScreen = ({
         if (!selectedGame) {
             return;
         }
-        setLaunchError(undefined);
+        setError(undefined);
         const result = await launchGame(selectedGame.id);
         if (!result.ok) {
-            setLaunchError(
+            setError(
                 getLaunchErrorMessage(
                     result.reason,
                     PLATFORMS[selectedGame.platform].emulator
@@ -91,6 +93,7 @@ export const LibraryScreen = ({
         !isAddGameOpen &&
         !isSearchOpen &&
         !isEditGameOpen &&
+        !isDeleteGameOpen &&
         !playingId;
 
     // A plays the selected game
@@ -102,13 +105,20 @@ export const LibraryScreen = ({
     // X searches every platform
     useKeyPress(CONTROLS.x.keys, openSearch, { enabled: acceptsInput });
 
-    // E edits the selected game's cover and rating
-    useKeyPress(CONTROLS.edit.keys, openEditGame, {
+    const edit = () => {
+        // Keep it selected: a new name can move it in the list
+        setSelectedId(selectedGame?.id);
+        setError(undefined);
+        openEditGame();
+    };
+
+    // E edits the selected game: name, cover and rating, or deletes it
+    useKeyPress(CONTROLS.edit.keys, edit, {
         enabled: acceptsInput && selectedGame !== undefined,
     });
 
     const select = (id: string) => {
-        setLaunchError(undefined);
+        setError(undefined);
         setSelectedId(id);
     };
 
@@ -118,6 +128,17 @@ export const LibraryScreen = ({
             setPlatform('all');
         }
         setSelectedId(game.id);
+    };
+
+    // Select the game that takes the deleted one's place in the list
+    const handleDeleted = (deleted: Game, incomplete: boolean) => {
+        const index = visibleGames.findIndex(({ id }) => id === deleted.id);
+        setSelectedId((visibleGames[index + 1] ?? visibleGames[index - 1])?.id);
+        if (incomplete) {
+            setError(
+                `${deleted.title} was deleted, but some of its files are still in your library folder`
+            );
+        }
     };
 
     return (
@@ -137,16 +158,16 @@ export const LibraryScreen = ({
                 <div aria-hidden="true" />
             )}
             <div className={styles.hints}>
-                {launchError && (
+                {error && (
                     <p className={styles.error} role="alert">
-                        {launchError}
+                        {error}
                     </p>
                 )}
                 <ButtonHints
                     onPress={{
                         a: selectedGame ? () => void play() : undefined,
                         x: openSearch,
-                        edit: selectedGame ? openEditGame : undefined,
+                        edit: selectedGame ? edit : undefined,
                         options: openOptions,
                     }}
                 />
@@ -167,7 +188,15 @@ export const LibraryScreen = ({
             )}
             {isSearchOpen && <SearchDialog games={games} onOpen={showGame} />}
             {isEditGameOpen && selectedGame && (
-                <EditGameDialog game={selectedGame} />
+                <EditGameDialog key={selectedGame.id} game={selectedGame} />
+            )}
+            {isDeleteGameOpen && selectedGame && (
+                <DeleteGameDialog
+                    game={selectedGame}
+                    onDeleted={(incomplete) =>
+                        handleDeleted(selectedGame, incomplete)
+                    }
+                />
             )}
         </div>
     );

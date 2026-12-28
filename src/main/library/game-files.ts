@@ -108,6 +108,28 @@ export const readCueTracks = async (cuePath: string) =>
     );
 
 /**
+ * The files of a game in the library: its ROM, or its cue sheet and then its
+ * tracks. A cue sheet that is gone or can't be parsed counts on its own, so
+ * a broken game can still be deleted.
+ */
+export const listGameFiles = async (romPath: string) => {
+    if (!isCue(romPath)) {
+        return [romPath];
+    }
+    try {
+        return [romPath, ...new Set(await readCueTracks(romPath))];
+    } catch (error) {
+        if (
+            error instanceof CueSheetError ||
+            (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ) {
+            return [romPath];
+        }
+        throw error;
+    }
+};
+
+/**
  * Track names in the library: `<name>.bin` for one track, and
  * `<name> (Track 1).bin`, `<name> (Track 2).bin`... for several.
  */

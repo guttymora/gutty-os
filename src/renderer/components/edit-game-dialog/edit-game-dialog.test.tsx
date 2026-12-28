@@ -26,6 +26,7 @@ const edited = (changes: Partial<Game>): EditResult => ({
 });
 
 const bridge = {
+    setTitle: vi.fn<(id: string, title: string) => Promise<EditResult>>(),
     setRating: vi.fn(async (_id: string, rating: number) => edited({ rating })),
     chooseCover: vi.fn<(id: string) => Promise<EditResult>>(),
     setDroppedCover: vi.fn<(id: string, file: File) => Promise<EditResult>>(),
@@ -37,9 +38,16 @@ const star = (count: number) =>
         name: count === 1 ? '1 star' : `${count} stars`,
     });
 
+const nameField = () => screen.getByRole('textbox', { name: 'Name' });
+
+// Like the library screen, shows the game as it is in the store
+const StoredGameDialog = () => (
+    <EditGameDialog game={useLibraryStore((state) => state.games[0])} />
+);
+
 const renderDialog = (game: Game = GAME) => {
     useLibraryStore.setState({ games: [game] });
-    return render(<EditGameDialog game={game} />);
+    return render(<StoredGameDialog />);
 };
 
 describe('EditGameDialog', () => {
@@ -200,6 +208,90 @@ describe('EditGameDialog', () => {
 
         expect(bridge.removeCover).toHaveBeenCalledWith(GAME.id);
         expect(useLibraryStore.getState().games[0].coverUrl).toBeUndefined();
+    });
+
+    describe('name', () => {
+        it('saves with Enter', async () => {
+            bridge.setTitle.mockResolvedValue(edited({ title: 'Guerra' }));
+            renderDialog();
+
+            await userEvent.clear(nameField());
+            await userEvent.type(nameField(), 'Guerra{Enter}');
+
+            expect(bridge.setTitle).toHaveBeenCalledExactlyOnceWith(
+                GAME.id,
+                'Guerra'
+            );
+            expect(useLibraryStore.getState().games[0].title).toBe('Guerra');
+        });
+
+        it("shows the file's name after leaving it empty", async () => {
+            bridge.setTitle.mockResolvedValue(edited({ title: 'AW_USA' }));
+            renderDialog();
+
+            await userEvent.clear(nameField());
+            await userEvent.tab();
+
+            expect(bridge.setTitle).toHaveBeenCalledWith(GAME.id, '');
+            expect(nameField()).toHaveValue('AW_USA');
+        });
+
+        it('saves nothing when the name is the same', async () => {
+            renderDialog();
+
+            await userEvent.type(nameField(), '  {Enter}');
+
+            expect(bridge.setTitle).not.toHaveBeenCalled();
+            expect(nameField()).toHaveValue('Advance Wars');
+        });
+
+        it('undoes a typed name with Escape, then closes', async () => {
+            renderDialog();
+
+            await userEvent.type(nameField(), ' 2{Escape}');
+            expect(nameField()).toHaveValue('Advance Wars');
+            expect(useUiStore.getState().isEditGameOpen).toBe(true);
+
+            await userEvent.keyboard('{Escape}');
+            expect(useUiStore.getState().isEditGameOpen).toBe(false);
+            expect(bridge.setTitle).not.toHaveBeenCalled();
+        });
+
+        it('keeps the typed name when it could not be saved', async () => {
+            bridge.setTitle.mockResolvedValue({
+                ok: false,
+                reason: 'invalid-title',
+            });
+            renderDialog();
+
+            await userEvent.type(nameField(), ' 2{Enter}');
+
+            expect(nameField()).toHaveValue('Advance Wars 2');
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'Use a name of up to 100 characters'
+            );
+        });
+
+        it("doesn't rate with the arrows while typing", async () => {
+            renderDialog();
+
+            await userEvent.type(nameField(), '{ArrowLeft}{ArrowRight}');
+
+            expect(bridge.setRating).not.toHaveBeenCalled();
+        });
+    });
+
+    it('asks to confirm before deleting', async () => {
+        renderDialog();
+
+        await userEvent.click(
+            screen.getByRole('button', { name: 'Delete game…' })
+        );
+
+        expect(useUiStore.getState()).toMatchObject({
+            isEditGameOpen: false,
+            isDeleteGameOpen: true,
+        });
     });
 
     it('closes with Escape and Close', async () => {

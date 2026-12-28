@@ -18,7 +18,8 @@ GuttyOS is a retro, handheld-style game library for macOS. It lists your Game Bo
 - **Library folder:** `~/gutty-os` by default, never on an external drive unless the user moves it ("Move my library"). It holds `roms/`, `saves/`, `states/` and `covers/` (each split into `gb/`, `gbc/`, `gba/`, `ps1/`) and a visible `library.json` keyed by the game's SHA-1 (for a `.cue`, its first track's).
 - **Settings:** `settings.json` in the app's userData folder (`~/Library/Application Support/GuttyOS`): library path, and each emulator's app path and environment (`mgba`, `duckstation`).
 - **Adding games:** one at a time, from the first list item ("Add a game"), by file picker or drag and drop. Game Boy games take an optional `.sav`; PlayStation games (`.chd`, `.pbp`, `.cue` with its `.bin` tracks) take none. Files are moved (copied, hash-verified, then the original deleted). Platform comes from the file extension; no `.zip`.
-- **Game editing:** changes are saved as they're made, without a Save button. A rating goes from 0 (not rated) to 5; picking the current star again clears it. A cover is a `.png`, `.jpg` or `.webp` image up to 10 MB, copied (never moved) to `covers/<platform>/<Name>.<ext>`, named after the game like its save, and renamed with it. Images copied into `covers/` by hand are picked up on the next rescan. The renderer loads covers as `gutty-cover://cover/<game id>`, never by path.
+- **Game editing:** changes are saved as they're made, without a Save button. A custom name (optional when adding a game, up to 100 characters) only changes the title in `library.json`; the ROM, save, states and cover keep their file name, and an empty name goes back to it. A rating goes from 0 (not rated) to 5; picking the current star again clears it. A cover is a `.png`, `.jpg` or `.webp` image up to 10 MB, copied (never moved) to `covers/<platform>/<Name>.<ext>`, named after the game like its save, and renamed with it. Images copied into `covers/` by hand are picked up on the next rescan. The renderer loads covers as `gutty-cover://cover/<game id>`, never by path.
+- **Deleting games:** from "Edit game", with a confirmation. Files go to the macOS Trash, never deleted for good: the ROM (or the `.cue` and its tracks), and with "Also delete saves and progress" its save, states, cover and stats too. Otherwise the game is kept as `missing` in `library.json` and comes back whole when the same ROM is added; its file name stays reserved. DuckStation names save states after the disc, so those always stay in `states/ps1`. Refused while a game runs, is being added, or the library moves.
 - **macOS folder access:** picking a `.cue` only lets GuttyOS read that file, so in protected folders (Downloads, Desktop, Documents) its tracks can't be opened. Staging checks the tracks can be read and asks to pick the `.cue` with its `.bin` files, or move them out of Downloads.
 - **Emulator saves:** saves and states always live in the library. mGBA gets the folders as launch flags; DuckStation has no such flag, so GuttyOS updates its `settings.ini` before each launch (one memory card per game, `<Name>_1.mcd`). These changes are not undone after the game: DuckStation opened on its own also uses the library's `saves/ps1` and `states/ps1` and per-game cards, since it is meant to be used through GuttyOS. GuttyOS never creates that file: DuckStation must be opened once to finish its own setup (BIOS, controller).
 - **Security:** the renderer only handles game ids and one-time tokens, never file paths.
@@ -35,14 +36,11 @@ GuttyOS is a retro, handheld-style game library for macOS. It lists your Game Bo
 - [x] Search with X across all platforms, ignoring case and accents
 - [x] PlayStation: disc games run in DuckStation with per-game memory cards in the library
 - [x] Game editing: E opens "Edit game" for a custom cover and a 0–5 star rating
+- [x] Custom game names (when adding or editing) and deleting games to the Trash
 
 ## Next
 
 Each item needs its wireflow in Claude Design before coding.
-
-### Game editing
-
-- [ ] Edit a game's name (in the "Edit game" dialog; renames its ROM, save, states and cover)
 
 ### Library
 

@@ -81,6 +81,72 @@ describe('AddGameDialog', () => {
         expect(addButton()).toBeEnabled();
     });
 
+    describe('name', () => {
+        const nameField = () =>
+            screen.getByRole('textbox', { name: 'Name (optional)' });
+
+        const chooseRom = async () => {
+            bridge.chooseImportFile.mockResolvedValue(staged(ROM));
+            render(<AddGameDialog />);
+            expect(screen.queryByRole('textbox')).toBeNull();
+            await userEvent.click(
+                screen.getByRole('button', { name: 'Choose ROM' })
+            );
+        };
+
+        it("suggests the file's name and sends the typed one with Enter", async () => {
+            bridge.importGame.mockResolvedValue({
+                status: 'added',
+                game: GAME,
+                warnings: [],
+            });
+            await chooseRom();
+            expect(nameField()).toHaveAttribute(
+                'placeholder',
+                'Pokemon Emerald'
+            );
+
+            await userEvent.type(nameField(), 'Pokémon Esmeralda{Enter}');
+
+            expect(bridge.importGame).toHaveBeenCalledExactlyOnceWith(
+                'rom-token',
+                undefined,
+                'Pokémon Esmeralda'
+            );
+        });
+
+        it('adds the game once when Enter is pressed again', async () => {
+            bridge.importGame.mockReturnValue(new Promise(() => undefined));
+            await chooseRom();
+
+            await userEvent.type(nameField(), 'Emerald{Enter}{Enter}');
+
+            expect(bridge.importGame).toHaveBeenCalledOnce();
+        });
+
+        it('forgets the name when the ROM is removed', async () => {
+            await chooseRom();
+            await userEvent.type(nameField(), 'Emerald');
+
+            await userEvent.click(
+                screen.getByRole('button', { name: 'Remove ROM' })
+            );
+            await userEvent.click(
+                screen.getByRole('button', { name: 'Choose ROM' })
+            );
+
+            expect(nameField()).toHaveValue('');
+        });
+
+        it('closes with Escape from the name field', async () => {
+            await chooseRom();
+
+            await userEvent.type(nameField(), 'Eme{Escape}');
+
+            expect(useUiStore.getState().isAddGameOpen).toBe(false);
+        });
+    });
+
     it('fills in the save found next to the chosen ROM', async () => {
         bridge.chooseImportFile.mockResolvedValue(staged(ROM, SAVE));
         render(<AddGameDialog />);
@@ -196,7 +262,8 @@ describe('AddGameDialog', () => {
 
         expect(bridge.importGame).toHaveBeenCalledWith(
             'rom-token',
-            'save-token'
+            'save-token',
+            ''
         );
         expect(useLibraryStore.getState().games).toEqual([GAME]);
         expect(useUiStore.getState().isAddGameOpen).toBe(false);
@@ -402,7 +469,8 @@ describe('AddGameDialog', () => {
             await userEvent.click(addButton());
             expect(bridge.importGame).toHaveBeenCalledWith(
                 'disc-token',
-                undefined
+                undefined,
+                ''
             );
         });
     });
